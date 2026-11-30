@@ -187,3 +187,73 @@ td small { display: block; color: var(--muted); margin-top: 4px; }
     .directory-grid { grid-template-columns: 1fr; }
     .setup-card { padding: 26px 21px; }
 }
+
+[hidden] { display: none !important; }
+.icon-purple { background: rgba(113,91,190,.13); color: #705abd; }
+.report-actions { display: flex; align-items: end; gap: 9px; flex-wrap: wrap; }
+.year-filter { display: grid; gap: 5px; margin: 0; color: var(--muted); font-size: 11px; }
+.year-filter select { min-width: 95px; padding: 9px 10px; }
+.exit-chart { display: block; width: 100%; max-height: 310px; margin: 8px 0 0; overflow: visible; }
+.chart-label { fill: var(--ink); font-size: 12px; }
+.chart-track { fill: var(--surface-soft); }
+.chart-bar { fill: var(--blue); transition: width .25s ease; }
+.chart-value { fill: var(--ink); font-size: 12px; font-weight: 700; }
+.inline-form { display: inline-flex; margin: 0; }
+.inline-form .button { padding: 8px 10px; }
+.upload-form { display: flex; align-items: end; gap: 14px; flex-wrap: wrap; }
+.upload-form label { min-width: min(100%, 360px); }
+.import-result { margin-top: 20px; }
+.import-result h3 { font-size: 14px; }
+.import-result code { overflow-wrap: anywhere; }
+.import-errors { color: var(--red); font-size: 12px; line-height: 1.7; }
+.opportunity-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, .4fr); gap: 0 16px; margin: 0 0 22px; }
+.opportunity-form label { margin: 7px 0 12px; }
+.opportunity-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+.opportunity-card { min-width: 0; padding: 17px; border: 1px solid var(--line); background: var(--surface-soft); border-radius: 10px; }
+.opportunity-category { display: inline-block; padding: 5px 9px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-size: 10px; font-weight: 700; }
+.opportunity-card h3 { margin: 12px 0 6px; color: var(--navy); font-size: 16px; }
+.opportunity-card p { color: var(--muted); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.opportunity-card small { display: block; margin: 12px 0; color: var(--muted); font-size: 10px; }
+.opportunity-card form { margin: 8px 0 0; }
+.opportunities-section { margin-top: 20px; }
+.account-settings summary { color: var(--navy); font-size: 14px; font-weight: 700; cursor: pointer; }
+.account-settings[open] summary { margin-bottom: 16px; }
+.narrow-form { max-width: 480px; }
+.print-caption { display: none; }
+
+@media (max-width: 900px) {
+    .opportunity-grid { grid-template-columns: 1fr; }
+    .report-actions { align-items: stretch; }
+}
+@media (max-width: 680px) {
+    .report-actions { width: 100%; }
+    .report-actions > * { flex: 1 1 auto; }
+    .opportunity-form { grid-template-columns: 1fr; }
+    .exit-chart { min-height: 245px; }
+    .chart-label { font-size: 10px; }
+}
+
+@media print {
+    :root, :root[data-theme="dark"] {
+        --ink: #111;
+        --muted: #444;
+        --line: #bbb;
+        --bg: #fff;
+        --surface: #fff;
+        --surface-soft: #f3f3f3;
+        --navy: #111;
+        --blue: #244a9b;
+        color-scheme: light;
+    }
+    body { background: #fff; color: #111; font-size: 10pt; }
+    .topbar, .theme-toggle, .topbar-user, .report-actions, .search-form,
+    .opportunity-form, .inline-form, .account-settings, .footer,
+    button, form, .upload-form { display: none !important; }
+    .page { max-width: none; padding: 0; }
+    .content-card, .stat-card { box-shadow: none; break-inside: avoid; margin: 0 0 12px; }
+    .report-card, .report-table { border: 0; padding: 0; }
+    .print-caption { display: block; margin-top: 12px; font-size: 9pt; }
+    .exit-chart { max-height: 220px; }
+    .chart-bar { fill: #244a9b; }
+    a { color: #111; text-decoration: none; }
+}

@@ -1,33 +1,53 @@
-# JHS Completer & SHS Graduate Alumni Tracker
+# JHS Completer & SHS Graduate Alumni Tracking System
 
-A PHP 8 and MySQL starter project for XAMPP. It includes a one-time first-admin setup, alumni registration and sign-in, editable alumni profiles, optional public directory visibility, and annual tracer surveys. Admin and guidance accounts can view graduate totals, tracer survey counts and the alumni directory.
+A PHP and MariaDB/XAMPP tracer portal for JHS completers and SHS graduates. It records graduate profiles, annual outcomes across the K–12 Four Exits, alumni opportunities, follow-up coverage, strand alignment, and printable reports.
 
 ## Run with XAMPP
 
-1. Keep this folder under `C:\xampp\htdocs\`.
+1. Keep this folder under `C:\xampp\htdocs\AlumniGraduateTracker`.
 2. Start **Apache** and **MySQL** in the XAMPP Control Panel.
-3. Visit [http://localhost/phpmyadmin/](http://localhost/phpmyadmin/), select **Import**, choose this project's `database.sql`, and run the import. (For this workspace, the schema is already imported into XAMPP MariaDB on port `3307`.)
-4. Open [http://localhost/AlumniGraduateTracker/](http://localhost/AlumniGraduateTracker/).
-5. Create the first admin account using the **First admin** tab. Alumni can register using **Alumni registration**.
+3. For a new installation, import `database.sql` in [phpMyAdmin](http://localhost/phpmyadmin/).
+4. For this existing installation, the additive migration has already been run. If upgrading another existing copy, run:
 
-## MySQL connection
+   ```powershell
+   & 'C:\xampp\php\php.exe' 'C:\xampp\htdocs\AlumniGraduateTracker\migrate.php'
+   ```
 
-The connection uses PDO in `config.php`. The XAMPP defaults are:
+   The migration adds the new profile fields and tables, carries legacy survey responses forward, and preserves existing accounts and records. It is safe to run again.
+5. Open [http://localhost/AlumniGraduateTracker/](http://localhost/AlumniGraduateTracker/).
 
-```php
-$host = '127.0.0.1';
-$port = 3307;
-$database = 'alumni_tracker';
-$username = 'root';
-$password = '';
+The local database connection in `config.php` uses `127.0.0.1:3307`, database `alumni_tracker`, and the XAMPP `root` account with a blank password. Change these settings if your own MySQL port or credentials differ. The database used for this workspace has another MySQL service on port `3306`, so its XAMPP MariaDB is on `3307`.
+
+## Roles and workflows
+
+- **Alumni:** register with a 12-digit LRN and email, sign in with either, maintain batch/exit-level/strand/contact details, opt into the moderated directory, submit or update one tracer response per year, and read the opportunity bulletin.
+- **Guidance / career coordinator:** review response rates by batch and strand, inspect exit and strand-alignment analytics, publish opportunities, and export annual tracer data to CSV.
+- **Admin:** use all coordinator tools, moderate directory publication, create guidance accounts, and batch-import JHS/SHS rosters.
+
+The first-admin registration tab is shown only while no admin exists. Admins can create guidance users from the staff access form.
+
+## Roster CSV import
+
+Download the CSV template from the admin portal. Required headers are:
+
+```text
+lrn,full_name,email,batch_year,exit_level
 ```
 
-This workspace has another Windows MySQL 8 service using port `3306`, so its XAMPP MariaDB is running on port `3307`. On a normal XAMPP installation, you can use `3306` instead. Change the port, username, or password in `config.php` to match your local server. If you restart this workspace's XAMPP MariaDB, configure its MySQL port as `3307` in `C:\xampp\mysql\bin\my.ini`; do not stop the separate MySQL 8 service unless you know it is safe for other projects. The schema creates the database and tables when imported. Do not expose this starter installation to the public internet without adding production-grade account recovery, rate limiting, deployment secrets, backups, and a privacy review.
+Optional headers are `shs_strand` and `contact_no`. LRN values must be exactly 12 digits. `exit_level` must be `JHS_Completer` or `SHS_Graduate`. Imports are limited to 1,000 data rows and 2 MB; invalid rows and account conflicts are reported.
 
-## Event-driven interactions
+New imported accounts receive a random temporary password shown once to the admin. Share it privately with the graduate; the graduate must set a personal password on first sign-in. The plaintext temporary password is not stored in the database.
 
-The sign-in and registration tabs respond to click events in `app.js`; PHP handles form submission events, validates input and persists changes using prepared statements. The tracer survey is unique per alumni account and survey year, so a graduate can update their response instead of creating duplicates.
+## Tracer, analytics, and reports
 
-#admin
-email: philipdineros@example.com
-pass: 822586784c22aed5e4f774dd14118b04
+The annual tracer supports **Higher Education**, **Employment**, **Entrepreneurship**, **Middle-Level Skills / TESDA**, and **Unemployed / Seeking work**. Institution/provider and course/job details are revealed and required for the applicable exits. Alumni can update a response for the same year rather than creating duplicate records.
+
+Staff dashboards include an SVG exit chart, response rates by batch/exit level/strand, strand-alignment rates, a batch/strand exit summary, CSV export, and a print-ready SGC/Division report. The database view `vw_exit_summary` groups classified outcomes by batch year, SHS strand, survey year, and K–12 exit.
+
+## Data model
+
+Authentication details are normalized in `users`. `alumni_profiles` stores LRN and graduate information; `tracer_responses` stores annual outcomes; `alumni_opportunities` stores scholarship, job, and reunion bulletins. On upgrades, the legacy `tracer_surveys` table is left in place and its existing data is copied into `tracer_responses` by the migration.
+
+Alumni profiles are private by default. A graduate must opt in and an admin must approve publication before profile details appear in the alumni directory. Contact information and LRN are not displayed in the public directory.
+
+Do not expose this starter installation to the public internet without production-grade account recovery, rate limiting, deployment secrets, backups, access controls, and a privacy review.
