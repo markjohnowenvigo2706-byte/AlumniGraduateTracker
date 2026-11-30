@@ -141,6 +141,12 @@ Rules:
 - New accounts receive a random temporary password. The administrator sees it once after import; it is not stored as plain text. Distribute it privately. The alumnus must change it at first sign-in.
 - No email or SMS delivery is configured.
 
+### Dashboard tabs, filters, and follow-up
+
+Staff dashboards are split into tabs. **Registry** supports search, filters (batch, exit level, tracer status, directory status), sortable columns, and pagination; admins can approve/unpublish a profile or generate a temporary password for an alumnus from the same row. **Follow-up** lists alumni with no response for the selected survey year, highlights the lowest-response cohorts, and offers a CSV export and a "copy all emails" button. Admin tools also include **Approve all** for pending directory requests.
+
+Alumni see a **Home** checklist (profile completeness, current-year tracer, directory status), can review past submissions, and can switch the survey year in the tracer form to view or update an earlier response.
+
 ## 6. Database map
 
 Authentication is kept separate from graduate profile data.
@@ -164,7 +170,7 @@ Deleting an alumni account cascades to its profile and tracer responses. Opportu
 | `config.php` | PDO database connection settings and connection-error logging. |
 | `database.sql` | Complete schema for a new database, including the exit-summary view. |
 | `migrate.php` | Repeatable additive migration for existing databases and legacy survey copying. Run it from PHP CLI. |
-| `app.js` | Login tabs, theme toggle, adaptive tracer/profile fields, year filter, print action, and delete confirmation. |
+| `app.js` | Login tabs, dashboard tabs, theme toggle, toasts, password tools, adaptive tracer/profile fields, table/bulletin filters, copy helpers, print action, and confirmations. |
 | `style.css` | Responsive visual styles, charts, cards, tables, and print layout. |
 
 ## 8. Troubleshooting

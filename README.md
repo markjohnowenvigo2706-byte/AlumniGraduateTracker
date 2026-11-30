@@ -28,6 +28,18 @@ The local database connection in `config.php` uses `127.0.0.1:3307`, database `a
 
 The first-admin registration tab is shown only while no admin exists. Admins can create guidance users from the staff access form.
 
+## What's new in this version
+
+No database changes are needed: just replace `index.php`, `app.js`, `style.css`, and the docs.
+
+- **Tabbed dashboards.** Staff: Overview, Reports, Registry, Follow-up, Bulletin, Admin tools, Account. Alumni: Home, My profile, Annual tracer, Bulletin, Directory, Account. The last tab you used is remembered.
+- **Registry search and filters.** Search by name, email, LRN, school, or city; filter by batch, exit level, tracer status, and directory status; sort columns; paginated (20 per page).
+- **Follow-up queue.** See alumni who have not responded for the selected year, the lowest-response cohorts, copy all emails, and export the list to CSV.
+- **More exports.** Full registry CSV and "no response" CSV, in addition to the tracer responses CSV.
+- **Admin tools.** Approve all pending directory requests at once, and reset an alumnus's password (a one-time temporary password is shown and must be changed at next sign-in).
+- **Alumni home checklist.** Profile completeness meter, tracer status for the current year, past submissions, and the ability to view or edit any previous year's response.
+- **UX polish.** Toast notifications, show/hide password and strength meter, live table filter, bulletin category chips and search, double-submit protection, "/" to focus search, sticky header, better mobile layout, and a colored outcomes chart with a year-over-year trend.
+
 ## Roster CSV import
 
 Download the CSV template from the admin portal. Required headers are:
