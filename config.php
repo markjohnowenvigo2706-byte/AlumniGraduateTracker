@@ -3,7 +3,8 @@ $host = '127.0.0.1';
 $port = 3307;
 $database = 'alumni_tracker';
 $username = 'root';
-$password = '1234';
+$password = '';
+$pdo = null;
 
 try {
     $pdo = new PDO(
@@ -15,6 +16,6 @@ try {
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
 } catch (PDOException $e) {
-    die("Database connection failed.");
+    error_log('Database connection failed: ' . $e->getMessage());
 }
 ?>
