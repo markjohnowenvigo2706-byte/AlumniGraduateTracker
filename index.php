@@ -487,9 +487,14 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         'UPDATE alumni_profiles
                          SET lrn = ?, graduation_year = ?, batch_year = ?, exit_level = ?,
                              school = ?, strand = ?, contact_no = ?, course_or_training = ?,
-                             city = ?, is_public = ?
+                             city = ?, directory_approved = CASE
+                                 WHEN is_public = 0 AND ? = 1 THEN 0
+                                 ELSE directory_approved
+                             END,
+                             is_public = ?
                          WHERE user_id = ?'
                     );
+                    $publicRequested = postString('is_public') === '1' ? 1 : 0;
                     $statement->execute([
                         $lrn,
                         $batchYear ?: null,
@@ -500,7 +505,8 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                         $contactNo ?: null,
                         $course ?: null,
                         $city ?: null,
-                        postString('is_public') === '1' ? 1 : 0,
+                        $publicRequested,
+                        $publicRequested,
                         (int) $user['id'],
                     ]);
                     $pdo->commit();

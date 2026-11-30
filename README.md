@@ -2,6 +2,8 @@
 
 A PHP and MariaDB/XAMPP tracer portal for JHS completers and SHS graduates. It records graduate profiles, annual outcomes across the K–12 Four Exits, alumni opportunities, follow-up coverage, strand alignment, and printable reports.
 
+For the full system walkthrough, see [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
+
 ## Run with XAMPP
 
 1. Keep this folder under `C:\xampp\htdocs\AlumniGraduateTracker`.
