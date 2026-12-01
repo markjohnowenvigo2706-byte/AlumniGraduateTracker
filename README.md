@@ -6,19 +6,26 @@ For the full system walkthrough, see [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
 
 ## Run with XAMPP
 
-1. Keep this folder under `C:\xampp\htdocs\AlumniGraduateTracker`.
-2. Start **Apache** and **MySQL** in the XAMPP Control Panel.
-3. For a new installation, import `database.sql` in [phpMyAdmin](http://localhost/phpmyadmin/).
-4. For this existing installation, the additive migration has already been run. If upgrading another existing copy, run:
+1. Copy this folder into the `htdocs` directory of your existing XAMPP installation (for example, `C:\xampp\htdocs\AlumniGraduateTracker`).
+2. Start the shared **Apache** and **MySQL** services from the XAMPP Control Panel. Do not start a second Apache or database server for this project.
+3. Configure the connection in `config.php` (see [Database configuration](#database-configuration)).
+4. For a new installation, import `database.sql` in [phpMyAdmin](http://localhost/phpmyadmin/). It creates the dedicated `alumni_tracker` database and creates tables only when they do not already exist. It does not drop tables or insert, update, or delete account records.
+5. To upgrade an existing installation, first back up the database, then run the additive migration from the project directory:
 
    ```powershell
-   & 'C:\xampp\php\php.exe' 'C:\xampp\htdocs\AlumniGraduateTracker\migrate.php'
+   php migrate.php
    ```
 
-   The migration adds the new profile fields and tables, carries legacy survey responses forward, and preserves existing accounts and records. It is safe to run again.
-5. Open [http://localhost/AlumniGraduateTracker/](http://localhost/AlumniGraduateTracker/).
+   The migration adds missing fields and tables, carries legacy survey responses forward, and preserves existing accounts and records. It is safe to run again. If `php` is not on PATH, run the PHP CLI supplied with your XAMPP installation, with the working directory set to this project.
+6. Open [http://localhost/AlumniGraduateTracker/](http://localhost/AlumniGraduateTracker/).
 
-The local database connection in `config.php` uses `127.0.0.1:3307`, database `alumni_tracker`, and the XAMPP `root` account with a blank password. Change these settings if your own MySQL port or credentials differ. The database used for this workspace has another MySQL service on port `3306`, so its XAMPP MariaDB is on `3307`.
+### Database configuration
+
+`config.php` is the application's only database connection. Its defaults preserve this installation's `127.0.0.1:3307` connection, database `alumni_tracker`, and XAMPP `root` account with a blank password. Change the defaults in that file to match the one MySQL/MariaDB service used by your XAMPP setup. Alternatively, set `ALUMNI_DB_HOST`, `ALUMNI_DB_PORT`, `ALUMNI_DB_NAME`, `ALUMNI_DB_USER`, and `ALUMNI_DB_PASSWORD` in the Apache/PHP process environment. The database name defaults to `alumni_tracker`.
+
+All projects on the same computer should connect to the same database host and port. MySQL/MariaDB shares one listening port across projects; each group's data is isolated by its own database name. Do not create another database server or assign a different port to each project. If your shared XAMPP service uses its default port, set `ALUMNI_DB_PORT` to `3306` (or change the port default in `config.php`). When using a different database name, set `ALUMNI_DB_NAME` and change the `CREATE DATABASE` and `USE` names at the top of `database.sql` to match before importing.
+
+The app's CSS, JavaScript, image, and PHP links are relative to the project folder, so the folder can be moved under another XAMPP `htdocs` directory without editing absolute file paths. Keep each project's database name unique.
 
 ## Roles and workflows
 
@@ -28,9 +35,7 @@ The local database connection in `config.php` uses `127.0.0.1:3307`, database `a
 
 The first-admin registration tab is shown only while no admin exists. Admins can create guidance users from the staff access form.
 
-## What's new in this version
-
-No database changes are needed: just replace `index.php`, `app.js`, `style.css`, and the docs.
+## Features
 
 - **Tabbed dashboards.** Staff: Overview, Reports, Registry, Follow-up, Bulletin, Admin tools, Account. Alumni: Home, My profile, Annual tracer, Bulletin, Directory, Account. The last tab you used is remembered.
 - **Registry search and filters.** Search by name, email, LRN, school, or city; filter by batch, exit level, tracer status, and directory status; sort columns; paginated (20 per page).

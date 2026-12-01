@@ -4,7 +4,7 @@ declare(strict_types=1);
 require __DIR__ . '/config.php';
 
 if (!$pdo instanceof PDO) {
-    fwrite(STDERR, "Database connection failed. Check config.php and start MySQL.\n");
+    fwrite(STDERR, ($databaseError ?? 'Database connection failed. Check config.php and start MySQL.') . "\n");
     exit(1);
 }
 

@@ -20,11 +20,11 @@ The application is a PHP and MariaDB web app intended to run locally through XAM
 
 1. Start **Apache** and **MySQL** in the XAMPP Control Panel.
 2. Open [http://localhost/AlumniGraduateTracker/](http://localhost/AlumniGraduateTracker/).
-3. The current workspace database has already been migrated.
+3. Confirm that `config.php` points to the shared MySQL/MariaDB service and the `alumni_tracker` database.
 
 ### New installation
 
-1. Place this folder at `C:\xampp\htdocs\AlumniGraduateTracker`.
+1. Place this folder in the `htdocs` directory of your XAMPP installation (for example, `C:\xampp\htdocs\AlumniGraduateTracker`).
 2. Start Apache and MySQL.
 3. In [phpMyAdmin](http://localhost/phpmyadmin/), import `database.sql`.
 4. Open the application URL above.
@@ -32,17 +32,21 @@ The application is a PHP and MariaDB web app intended to run locally through XAM
 
 ### Upgrading an older installation
 
-The migration adds columns and tables without dropping existing account or survey tables. From PowerShell, run:
+Back up the database first. From the project directory, run the migration with PHP CLI:
 
 ```powershell
-& 'C:\xampp\php\php.exe' 'C:\xampp\htdocs\AlumniGraduateTracker\migrate.php'
+php migrate.php
 ```
 
-The migration is designed to be repeatable. It copies legacy `tracer_surveys` data into `tracer_responses` once per alumni/year without deleting the old table. Known legacy statuses are mapped to corresponding exits; legacy `other` values remain unclassified rather than being guessed.
+The migration adds missing columns and tables without dropping existing account or survey tables. It is designed to be repeatable and copies legacy `tracer_surveys` data into `tracer_responses` once per alumni/year without deleting the old table. Known legacy statuses are mapped to corresponding exits; legacy `other` values remain unclassified rather than being guessed. If `php` is not on PATH, run the PHP CLI included with XAMPP from this project directory.
 
 ### Database connection
 
-Connection settings are in `config.php`. This workspace uses MariaDB on `127.0.0.1:3307` and the database `alumni_tracker`; a typical XAMPP installation may use port `3306`. Set the host, port, database name, user, and password to match the local MySQL service. Do not use the development defaults on a public server.
+`config.php` is the single connection point and uses PDO with native prepared statements. Defaults are `127.0.0.1:3307`, database `alumni_tracker`, user `root`, and a blank password to preserve this installation's settings. Edit those defaults or configure `ALUMNI_DB_HOST`, `ALUMNI_DB_PORT`, `ALUMNI_DB_NAME`, `ALUMNI_DB_USER`, and `ALUMNI_DB_PASSWORD` in the Apache/PHP process environment. A standard XAMPP MySQL service may use port `3306`.
+
+### Running multiple projects on XAMPP
+
+Keep all PHP project folders under the same XAMPP `htdocs` directory and use the same running Apache server. All projects should connect to the same running MySQL/MariaDB service using its one host and port; projects do not need separate server ports. Give each project a distinct database name (this application uses `alumni_tracker`) to isolate its tables and records. Import this project's `database.sql` only into its dedicated database. If you change the configured database name, update the `CREATE DATABASE` and `USE` statements at the top of `database.sql` before importing.
 
 ## 3. Roles and permissions
 

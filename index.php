@@ -1095,6 +1095,7 @@ $maxExitCount = max(1, max($exitCounts));
             <span class="eyebrow">DATABASE SETUP NEEDED</span>
             <h1>Connect the tracker to MySQL</h1>
             <p>Start Apache and MySQL, then check the connection settings in <code>config.php</code>.</p>
+            <p class="notice error" role="alert"><?= h($databaseError ?? 'The database connection is unavailable.') ?></p>
         </section>
     <?php elseif (!$user): ?>
         <section class="auth-layout">
