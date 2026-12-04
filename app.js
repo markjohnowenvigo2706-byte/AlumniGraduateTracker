@@ -34,6 +34,19 @@
         });
     });
 
+    /* ---------- Local-time greeting ---------- */
+    const timeGreeting = document.querySelector('[data-time-greeting]');
+    if (timeGreeting) {
+        const updateTimeGreeting = () => {
+            const hour = new Date().getHours();
+            timeGreeting.textContent = hour < 12
+                ? 'Good morning'
+                : (hour < 18 ? 'Good afternoon' : 'Good evening');
+        };
+        updateTimeGreeting();
+        window.setInterval(updateTimeGreeting, 60 * 1000);
+    }
+
     /* ---------- Theme ---------- */
     const themeToggle = document.querySelector('[data-theme-toggle]');
     function updateThemeControl(theme) {

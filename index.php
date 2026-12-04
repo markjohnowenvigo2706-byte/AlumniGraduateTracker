@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+date_default_timezone_set('Asia/Manila');
 session_start();
 require __DIR__ . '/config.php';
 
@@ -1392,7 +1393,7 @@ $maxExitCount = max(1, max($exitCounts));
         <section class="welcome-row">
             <div>
                 <span class="eyebrow"><?= h(strtoupper($user['role'])) ?> PORTAL</span>
-                <h1><?= h($greeting) ?>, <?= h($firstName) ?>.</h1>
+                <h1><span data-time-greeting><?= h($greeting) ?></span>, <?= h($firstName) ?>.</h1>
                 <p class="muted"><?= $staff ? 'Monitor graduate outcomes, follow up on missing responses, and share opportunities.' : 'Keep your details current and share your latest step.' ?></p>
             </div>
             <div class="date-chip"><?= date('l, F j, Y') ?></div>
