@@ -1,6 +1,6 @@
 <?php
 $host = getenv('ALUMNI_DB_HOST') ?: '127.0.0.1';
-$port = getenv('ALUMNI_DB_PORT') ?: '3307';
+$port = getenv('ALUMNI_DB_PORT') ?: '3306';
 $database = getenv('ALUMNI_DB_NAME') ?: 'alumni_tracker';
 $username = getenv('ALUMNI_DB_USER') ?: 'root';
 $password = getenv('ALUMNI_DB_PASSWORD');
@@ -30,7 +30,7 @@ try {
 } catch (PDOException | InvalidArgumentException $exception) {
     $databaseError = $exception instanceof InvalidArgumentException
         ? $exception->getMessage()
-        : "Unable to connect to MySQL/MariaDB at $host:$port using database '$database'. Check that the shared database service is running and verify the settings in config.php.";
+        : "Unable to connect to MariaDB at $host:$port using database '$database'. Start MySQL in XAMPP and verify the connection settings in config.php.";
     error_log('Database connection failed: ' . $exception->getMessage());
 }
 ?>

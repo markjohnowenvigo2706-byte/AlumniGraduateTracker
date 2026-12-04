@@ -4,8 +4,20 @@ declare(strict_types=1);
 require __DIR__ . '/config.php';
 
 if (!$pdo instanceof PDO) {
-    fwrite(STDERR, ($databaseError ?? 'Database connection failed. Check config.php and start MySQL.') . "\n");
+    fwrite(STDERR, ($databaseError ?? 'Database connection failed. Check config.php and start MySQL in XAMPP.') . "\n");
     exit(1);
+}
+
+foreach (['users', 'alumni_profiles'] as $requiredTable) {
+    $check = $pdo->prepare(
+        'SELECT COUNT(*) FROM information_schema.TABLES
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?'
+    );
+    $check->execute([$requiredTable]);
+    if ((int) $check->fetchColumn() === 0) {
+        fwrite(STDERR, "Required table '$requiredTable' is missing. Import database.sql into the alumni_tracker database first.\n");
+        exit(1);
+    }
 }
 
 $columns = [
@@ -115,4 +127,4 @@ $pdo->exec(
      GROUP BY p.batch_year, p.strand, r.survey_year, r.k12_exit"
 );
 
-fwrite(STDOUT, "Database migration completed. Existing user and survey data was preserved.\n");
+fwrite(STDOUT, "Database migration completed successfully. Existing user and survey data was preserved.\n");
