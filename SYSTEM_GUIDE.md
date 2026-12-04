@@ -71,11 +71,11 @@ Only administrators can change directory approval or create guidance accounts. S
 
 ### Profile
 
-Name, email, LRN, and exit level are required. Batch year, school, SHS strand, contact number, city, and current course/training are optional. The SHS strand field is only shown for SHS graduates.
+The profile is complete when it has a valid full name, email, 12-digit LRN, batch year, exit level, school, contact number, and city/municipality. SHS graduates must also provide an SHS strand; JHS completers do not need one. Whitespace-only values do not count as complete.
 
-For **current course / training**, a JHS completer can enter their current SHS track/strand or training. An SHS graduate can enter their current college course or training. Leave it blank if not enrolled.
+**Current course / training is optional** and does not affect profile completion or directory approval. A JHS completer can enter their current SHS track/strand or training; an SHS graduate can enter their current college course or training. Leave it blank if not enrolled; do not enter a placeholder such as “N/A.”
 
-Alumni can update the email and LRN, provided neither is already assigned to another account.
+Values already saved during registration or roster import count toward completion. Alumni can update the email and LRN, provided neither is already assigned to another account.
 
 Directory visibility has two separate controls:
 
@@ -124,7 +124,7 @@ Posts appear in the alumni portal with the category, description, author, and po
 
 ### Directory moderation
 
-The admin registry lists opted-in and private alumni separately. An opted-in profile can be approved or unpublished. A private profile cannot appear publicly even if its approval flag is set.
+Directory opt-in is separate from profile completion. A profile is eligible for manual admin approval only when the alumnus has opted in and all applicable required profile fields are valid. Individual approval reports the missing or invalid fields. **Approve all** approves only complete, opted-in requests and reports how many incomplete profiles were skipped. Unpublish remains available for approved profiles. A tracer response, employment status, and course/training details do not affect approval eligibility.
 
 ### Batch roster import
 

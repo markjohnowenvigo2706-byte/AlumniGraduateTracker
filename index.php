@@ -65,6 +65,44 @@ function hasValidPasswordLength(string $value, int $minimumCharacters, int $maxi
     return $characterCount >= $minimumCharacters && strlen($value) <= $maximumBytes;
 }
 
+function alumniProfileCompletion(array $profile): array
+{
+    $name = trim((string) ($profile['full_name'] ?? ''));
+    $email = strtolower(trim((string) ($profile['email'] ?? '')));
+    $lrn = trim((string) ($profile['lrn'] ?? ''));
+    $batchYear = filter_var(trim((string) ($profile['batch_year'] ?? '')), FILTER_VALIDATE_INT);
+    $exitLevel = trim((string) ($profile['exit_level'] ?? ''));
+    $school = trim((string) ($profile['school'] ?? ''));
+    $strand = trim((string) ($profile['strand'] ?? ''));
+    $contactNo = trim((string) ($profile['contact_no'] ?? ''));
+    $city = trim((string) ($profile['city'] ?? ''));
+
+    $requiredFields = [
+        'Full name' => $name !== '' && isWithinLength($name, 150),
+        'Email' => (bool) filter_var($email, FILTER_VALIDATE_EMAIL) && isWithinLength($email, 190),
+        '12-digit LRN' => preg_match('/^\d{12}$/', $lrn) === 1,
+        'Batch year' => $batchYear !== false && $batchYear >= 1950 && $batchYear <= (int) date('Y') + 1,
+        'Exit level' => in_array($exitLevel, ['JHS_Completer', 'SHS_Graduate'], true),
+        'School' => $school !== '' && isWithinLength($school, 150),
+        'Contact number' => $contactNo !== '' && isWithinLength($contactNo, 40),
+        'City / municipality' => $city !== '' && isWithinLength($city, 100),
+    ];
+    if ($exitLevel === 'SHS_Graduate') {
+        $requiredFields['SHS strand'] = $strand !== '' && isWithinLength($strand, 100);
+    }
+
+    $missingFields = array_keys($requiredFields, false, true);
+    $requiredFieldCount = count($requiredFields);
+
+    return [
+        'complete' => !$missingFields,
+        'percentage' => (int) round(
+            ($requiredFieldCount - count($missingFields)) * 100 / $requiredFieldCount
+        ),
+        'missing_fields' => $missingFields,
+    ];
+}
+
 function csvCell(mixed $value): string
 {
     $value = (string) ($value ?? '');
@@ -493,33 +531,30 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $email = strtolower(postString('email'));
             $lrn = postString('lrn');
             $yearValue = postString('batch_year');
-            $batchYear = $yearValue === '' ? null : filter_var($yearValue, FILTER_VALIDATE_INT);
+            $batchYear = filter_var($yearValue, FILTER_VALIDATE_INT);
             $exitLevel = postString('exit_level');
             $school = postString('school');
             $strand = $exitLevel === 'SHS_Graduate' ? postString('strand') : '';
             $contactNo = postString('contact_no');
             $course = postString('course_or_training');
             $city = postString('city');
-            $allowedExitLevels = ['JHS_Completer', 'SHS_Graduate'];
-            $currentYear = (int) date('Y') + 1;
+            $completion = alumniProfileCompletion([
+                'full_name' => $name,
+                'email' => $email,
+                'lrn' => $lrn,
+                'batch_year' => $yearValue,
+                'exit_level' => $exitLevel,
+                'school' => $school,
+                'strand' => $strand,
+                'contact_no' => $contactNo,
+                'city' => $city,
+            ]);
 
-            if ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || !preg_match('/^\d{12}$/', $lrn)) {
-                $error = 'Enter a name, valid email address, and 12-digit LRN.';
-            } elseif (
-                !isWithinLength($name, 150)
-                || !isWithinLength($email, 190)
-                || !isWithinLength($school, 150)
-                || !isWithinLength($strand, 100)
-                || !isWithinLength($contactNo, 40)
-                || !isWithinLength($course, 150)
-                || !isWithinLength($city, 100)
-            ) {
-                $error = 'One or more profile fields exceed the allowed length.';
-            } elseif (
-                ($batchYear !== null && ($batchYear === false || $batchYear < 1950 || $batchYear > $currentYear))
-                || !in_array($exitLevel, $allowedExitLevels, true)
-            ) {
-                $error = 'Enter a valid batch year and choose JHS completer or SHS graduate.';
+            if (!$completion['complete']) {
+                $error = 'Complete or correct these required profile fields: '
+                    . implode(', ', $completion['missing_fields']) . '.';
+            } elseif (!isWithinLength($course, 150)) {
+                $error = 'Current course / training must be 150 characters or fewer.';
             } else {
                 $collision = $pdo->prepare(
                     'SELECT COUNT(*) FROM users WHERE email = ? AND id <> ?'
@@ -549,14 +584,14 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $publicRequested = postString('is_public') === '1' ? 1 : 0;
                     $statement->execute([
                         $lrn,
-                        $batchYear ?: null,
-                        $batchYear ?: null,
+                        $batchYear,
+                        $batchYear,
                         $exitLevel,
-                        $school ?: null,
+                        $school,
                         $strand ?: null,
-                        $contactNo ?: null,
+                        $contactNo,
                         $course ?: null,
-                        $city ?: null,
+                        $city,
                         $publicRequested,
                         $publicRequested,
                         (int) $user['id'],
@@ -656,15 +691,37 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($alumniId === false || $alumniId < 1 || !in_array($approved, ['0', '1'], true)) {
                 $error = 'Choose a valid directory moderation action.';
             } else {
-                $statement = $pdo->prepare(
-                    'UPDATE alumni_profiles p
-                     INNER JOIN users u ON u.id = p.user_id
-                     SET p.directory_approved = ?
+                $lookup = $pdo->prepare(
+                    'SELECT u.full_name, u.email, p.lrn, p.batch_year, p.exit_level,
+                            p.school, p.strand, p.contact_no, p.city, p.is_public
+                     FROM users u
+                     INNER JOIN alumni_profiles p ON p.user_id = u.id
                      WHERE p.user_id = ? AND u.role = "alumni"'
                 );
-                $statement->execute([(int) $approved, $alumniId]);
-                flash('Directory approval updated.');
-                redirect();
+                $lookup->execute([$alumniId]);
+                $target = $lookup->fetch(PDO::FETCH_ASSOC);
+                $completion = $target ? alumniProfileCompletion($target) : null;
+                if (!$target) {
+                    $error = 'That alumni profile was not found.';
+                } elseif (!(int) $target['is_public']) {
+                    $error = 'This alumnus has not opted into the public directory.';
+                } elseif ($approved === '1' && !$completion['complete']) {
+                    $error = 'Cannot approve this profile. Missing or invalid required fields: '
+                        . implode(', ', $completion['missing_fields']) . '.';
+                } else {
+                    $statement = $pdo->prepare(
+                        'UPDATE alumni_profiles p
+                         INNER JOIN users u ON u.id = p.user_id
+                         SET p.directory_approved = ?
+                         WHERE p.user_id = ? AND u.role = "alumni" AND p.is_public = 1'
+                    );
+                    $statement->execute([(int) $approved, $alumniId]);
+                    if ($statement->rowCount() === 1) {
+                        flash($approved === '1' ? 'Directory profile approved.' : 'Directory profile unpublished.');
+                        redirect();
+                    }
+                    $error = 'The directory status could not be updated. Check that the alumnus is still opted in.';
+                }
             }
         } elseif ($action === 'create_guidance' && $user && $user['role'] === 'admin') {
             $name = postString('full_name');
@@ -724,13 +781,42 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 redirect();
             }
         } elseif ($action === 'approve_all_pending' && $user && $user['role'] === 'admin') {
-            $statement = $pdo->prepare(
-                'UPDATE alumni_profiles p INNER JOIN users u ON u.id = p.user_id
-                 SET p.directory_approved = 1
-                 WHERE u.role = "alumni" AND p.is_public = 1 AND p.directory_approved = 0'
+            $approvedCount = 0;
+            $skippedCount = 0;
+            $pdo->beginTransaction();
+            try {
+                $pending = $pdo->query(
+                    'SELECT u.id, u.full_name, u.email, p.lrn, p.batch_year, p.exit_level,
+                            p.school, p.strand, p.contact_no, p.city
+                     FROM users u
+                     INNER JOIN alumni_profiles p ON p.user_id = u.id
+                     WHERE u.role = "alumni" AND p.is_public = 1 AND p.directory_approved = 0
+                     FOR UPDATE'
+                )->fetchAll(PDO::FETCH_ASSOC);
+                $approve = $pdo->prepare(
+                    'UPDATE alumni_profiles
+                     SET directory_approved = 1
+                     WHERE user_id = ? AND is_public = 1 AND directory_approved = 0'
+                );
+                foreach ($pending as $candidate) {
+                    if (!alumniProfileCompletion($candidate)['complete']) {
+                        $skippedCount++;
+                        continue;
+                    }
+                    $approve->execute([(int) $candidate['id']]);
+                    $approvedCount += $approve->rowCount();
+                }
+                $pdo->commit();
+            } catch (PDOException $exception) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                throw $exception;
+            }
+            flash(
+                $approvedCount . ' directory request(s) approved; '
+                . $skippedCount . ' skipped because required profile fields are incomplete or invalid.'
             );
-            $statement->execute();
-            flash($statement->rowCount() . ' directory request(s) approved.');
             redirect();
         } elseif ($action === 'logout' && $user) {
             $_SESSION = [];
@@ -1162,7 +1248,7 @@ $maxExitCount = max(1, max($exitCounts));
                     <input type="hidden" name="action" value="register">
                     <h2>Create your alumni account</h2>
                     <p class="muted">Enter the required details below. Use your own email address and 12-digit DepEd LRN.</p>
-                    <label>Full name<input name="full_name" autocomplete="name" maxlength="150" value="<?= h(postString('full_name')) ?>" required></label>
+                    <label>Full name<input name="full_name" autocomplete="name" maxlength="150" pattern=".*\S.*" title="Enter a name, not only spaces." value="<?= h(postString('full_name')) ?>" required></label>
                     <label>Email address<input name="email" type="email" autocomplete="email" maxlength="190" value="<?= h(postString('email')) ?>" required></label>
                     <label>12-digit DepEd LRN<input name="lrn" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" value="<?= h(postString('lrn')) ?>" required></label>
                     <div class="form-grid">
@@ -1231,35 +1317,13 @@ $maxExitCount = max(1, max($exitCounts));
                 $myResponses[(int) $row['survey_year']] = $row;
             }
             $surveyDone = isset($myResponses[$currentYear]);
-            $checks = [
-                'LRN' => $profile['lrn'],
-                'Batch year' => $profile['batch_year'],
-                'School' => $profile['school'],
-                'Contact number' => $profile['contact_no'],
-                'City / municipality' => $profile['city'],
-                'Current course / training' => $profile['course_or_training'],
-            ];
-            if ($profile['exit_level'] === 'SHS_Graduate') {
-                $checks['SHS strand'] = $profile['strand'];
-            }
-            foreach ($checks as $label => $value) {
-                if (trim((string) $value) === '') {
-                    $missingFields[] = $label;
-                    if ($label === 'LRN') {
-                        $requiredMissingFields[] = $label;
-                    }
-                }
-            }
-            $optionalMissingFields = array_values(array_diff($missingFields, $requiredMissingFields));
-            $progressParts = [];
-            if ($requiredMissingFields) {
-                $progressParts[] = 'Required: ' . implode(', ', $requiredMissingFields);
-            }
-            if ($optionalMissingFields) {
-                $progressParts[] = 'Optional: ' . implode(', ', $optionalMissingFields);
-            }
-            $profileProgressMessage = implode(' · ', $progressParts);
-            $completeness = (int) round((count($checks) - count($missingFields)) * 100 / count($checks));
+            $completion = alumniProfileCompletion($profile);
+            $missingFields = $completion['missing_fields'];
+            $requiredMissingFields = $missingFields;
+            $completeness = $completion['percentage'];
+            $profileProgressMessage = $missingFields
+                ? 'Missing or invalid required fields: ' . implode(', ', $missingFields)
+                : '';
         }
         $formResponse = $myResponses[$currentYear] ?? null;
         $directoryState = $profile
@@ -1620,13 +1684,14 @@ $maxExitCount = max(1, max($exitCounts));
                     <div class="section-heading">
                         <div><span class="eyebrow">DIRECTORY MODERATION</span><h2>Pending approvals</h2></div>
                         <?php if ($pendingProfiles): ?>
-                            <form method="post" data-confirm="Approve all <?= count($pendingProfiles) ?> pending directory request(s)?">
+                            <form method="post" data-confirm="Approve all eligible directory requests? Incomplete profiles will remain pending.">
                                 <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
                                 <input type="hidden" name="action" value="approve_all_pending">
-                                <button class="button button-primary" type="submit">Approve all</button>
+                                <button class="button button-primary" type="submit">Approve all eligible</button>
                             </form>
                         <?php endif; ?>
                     </div>
+                    <p class="muted">Only opted-in alumni with complete required profile information can be approved. Incomplete requests stay pending until their profile is updated.</p>
                     <?php if ($pendingProfiles): ?>
                         <div class="table-wrap"><table><thead><tr><th>Graduate</th><th>Batch / level</th><th>School</th><th>Strand</th><th>City</th><th>Action</th></tr></thead><tbody>
                             <?php foreach ($pendingProfiles as $row): ?>
@@ -1765,20 +1830,20 @@ $maxExitCount = max(1, max($exitCounts));
                 <article class="content-card">
                     <div class="section-heading"><div><span class="eyebrow">YOUR DETAILS</span><h2>Graduate profile</h2></div><span class="profile-state"><?= $directoryState === 'approved' ? 'Public in directory' : ($directoryState === 'awaiting' ? 'Awaiting approval' : 'Private profile') ?></span></div>
                     <div class="completeness"><div class="meter"><span style="width: <?= $completeness ?>%"></span></div><small><?= $completeness ?>% complete<?= $profileProgressMessage ? ' · ' . h($profileProgressMessage) : '' ?></small></div>
-                    <p class="muted">Required: name, email, LRN, and exit level. Everything else is optional and can be left blank.</p>
+                    <p class="muted">Required: full name, valid email, 12-digit LRN, batch year, exit level, school, contact number, and city / municipality. SHS graduates must also provide their SHS strand. Current course / training is optional.</p>
                     <form method="post" class="form-grid">
                         <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
                         <input type="hidden" name="action" value="save_profile">
-                        <label>Full name<input name="full_name" maxlength="150" value="<?= h($user['full_name']) ?>" required></label>
+                        <label>Full name<input name="full_name" maxlength="150" pattern=".*\S.*" title="Enter a name, not only spaces." value="<?= h($user['full_name']) ?>" required></label>
                         <label>Email<input name="email" type="email" maxlength="190" value="<?= h($user['email']) ?>" required></label>
                         <label>12-digit LRN<input name="lrn" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" value="<?= h($profile['lrn']) ?>" required></label>
-                        <label>Batch year <small>Optional</small><input name="batch_year" type="number" min="1950" max="<?= $currentYear + 1 ?>" value="<?= h($profile['batch_year']) ?>"></label>
+                        <label>Batch year<input name="batch_year" type="number" min="1950" max="<?= $currentYear + 1 ?>" value="<?= h($profile['batch_year']) ?>" required></label>
                         <label>Exit level<select name="exit_level" required><option value="SHS_Graduate" <?= $profile['exit_level'] === 'SHS_Graduate' ? 'selected' : '' ?>>SHS graduate</option><option value="JHS_Completer" <?= $profile['exit_level'] === 'JHS_Completer' ? 'selected' : '' ?>>JHS completer</option></select></label>
-                        <label>School <small>Optional</small><input name="school" maxlength="150" value="<?= h($profile['school']) ?>"></label>
-                        <label data-shs-field>SHS strand <small>Optional; SHS graduates only</small><input name="strand" maxlength="100" value="<?= h($profile['strand']) ?>" placeholder="e.g. STEM, HUMSS"></label>
-                        <label>Contact number <small>Optional</small><input name="contact_no" maxlength="40" value="<?= h($profile['contact_no']) ?>"></label>
-                        <label>City / municipality <small>Optional</small><input name="city" maxlength="100" value="<?= h($profile['city']) ?>"></label>
-                        <label class="wide">Current course / training <small>Optional. JHS completers: enter your current SHS track/strand or training. SHS graduates: enter your college course or training. Leave blank if you are not enrolled.</small><input name="course_or_training" maxlength="150" value="<?= h($profile['course_or_training']) ?>"></label>
+                        <label>School<input name="school" maxlength="150" pattern=".*\S.*" title="Enter a school name, not only spaces." value="<?= h($profile['school']) ?>" required></label>
+                        <label data-shs-field>SHS strand <small>Required for SHS graduates</small><input name="strand" maxlength="100" pattern=".*\S.*" title="Enter an SHS strand, not only spaces." value="<?= h($profile['strand']) ?>" placeholder="e.g. STEM, HUMSS" <?= $profile['exit_level'] === 'SHS_Graduate' ? 'required' : '' ?>></label>
+                        <label>Contact number<input name="contact_no" type="tel" maxlength="40" pattern=".*\S.*" title="Enter a contact number, not only spaces." value="<?= h($profile['contact_no']) ?>" required></label>
+                        <label>City / municipality<input name="city" maxlength="100" pattern=".*\S.*" title="Enter a city or municipality, not only spaces." value="<?= h($profile['city']) ?>" required></label>
+                        <label class="wide">Current course / training <small>Optional. JHS completers: enter your current SHS track/strand or training. SHS graduates: enter your college course or training. Leave blank if you are not enrolled; do not enter “N/A.”</small><input name="course_or_training" maxlength="150" value="<?= h($profile['course_or_training']) ?>"></label>
                         <label class="check-label wide"><input type="checkbox" name="is_public" value="1" <?= $profile['is_public'] ? 'checked' : '' ?>> Optional: show my name and graduate details in the alumni directory (admin approval required).</label>
                         <div class="wide form-actions"><button class="button button-primary" type="submit">Save profile <span>→</span></button></div>
                     </form>

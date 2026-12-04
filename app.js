@@ -206,8 +206,14 @@
 
     $$('select[name="exit_level"]').forEach((select) => {
         const strandField = select.form?.querySelector('[data-shs-field]');
+        const strandInput = strandField?.querySelector('input, select, textarea');
         const updateStrandField = () => {
-            if (strandField) strandField.hidden = select.value !== 'SHS_Graduate';
+            const applies = select.value === 'SHS_Graduate';
+            if (strandField) strandField.hidden = !applies;
+            if (strandInput) {
+                strandInput.required = applies;
+                strandInput.disabled = !applies;
+            }
         };
         select.addEventListener('change', updateStrandField);
         updateStrandField();
