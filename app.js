@@ -163,6 +163,14 @@
     function updateTracerFields() {
         if (!tracerForm || !exitSelect) return;
         const labels = exitFieldLabels[exitSelect.value] || ['Institution or provider', 'Course or role'];
+        const alignment = tracerForm.querySelector('[data-alignment-field]');
+        if (alignment) {
+            const eligible = tracerForm.dataset.canAlign === '1' && Object.prototype.hasOwnProperty.call(exitFieldLabels, exitSelect.value);
+            const checkbox = alignment.querySelector('input');
+            alignment.hidden = !eligible;
+            checkbox.disabled = !eligible;
+            if (!eligible) checkbox.checked = false;
+        }
         const institutionLabel = tracerForm.querySelector('[data-institution-label]');
         const outcomeLabel = tracerForm.querySelector('[data-outcome-label]');
         if (institutionLabel) institutionLabel.textContent = labels[0];

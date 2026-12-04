@@ -32,6 +32,15 @@ if (in_array('strand', $strandColumns, true) && !in_array('shs_strand', $strandC
     exit(1);
 }
 
+// Step 5 is applied manually to preserve the existing foreign keys.
+$idColumns = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'alumni_profiles'
+    AND COLUMN_NAME IN ('user_id', 'alumni_id')")->fetchAll(PDO::FETCH_COLUMN);
+if ($idColumns !== ['alumni_id']) {
+    fwrite(STDERR, "Apply step5_migration.sql manually before running this migration.\n");
+    exit(1);
+}
+
 $columns = [
     'users' => [
         'must_change_password' => 'TINYINT(1) NOT NULL DEFAULT 0',
@@ -78,7 +87,7 @@ $pdo->exec(
             'Entrepreneurship',
             'Middle_Level_Skills',
             'Unemployed'
-        ) NULL,
+        ) NOT NULL,
         institution_or_company VARCHAR(255) NULL,
         course_or_job_title VARCHAR(180) NULL,
         is_strand_aligned TINYINT(1) NOT NULL DEFAULT 0,
@@ -88,7 +97,7 @@ $pdo->exec(
         UNIQUE KEY uq_tracer_alumni_year (alumni_id, survey_year),
         KEY idx_tracer_year_exit (survey_year, k12_exit),
         CONSTRAINT fk_tracer_alumni
-            FOREIGN KEY (alumni_id) REFERENCES alumni_profiles (user_id) ON DELETE CASCADE
+            FOREIGN KEY (alumni_id) REFERENCES alumni_profiles (alumni_id) ON DELETE CASCADE
     ) ENGINE=InnoDB"
 );
 
@@ -108,24 +117,25 @@ $pdo->exec(
     ) ENGINE=InnoDB"
 );
 
+// Step 7: never silently discard or migrate legacy records.
 if ((int) $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tracer_surveys'")->fetchColumn() > 0) {
-    $pdo->exec(
-        "INSERT IGNORE INTO tracer_responses
-            (alumni_id, survey_year, k12_exit, is_strand_aligned, notes, updated_at)
-         SELECT user_id, survey_year,
-                CASE current_status
-                    WHEN 'studying' THEN 'Higher_Education'
-                    WHEN 'employed' THEN 'Employment'
-                    WHEN 'self_employed' THEN 'Entrepreneurship'
-                    WHEN 'seeking' THEN 'Unemployed'
-                    ELSE NULL
-                END,
-                field_related, notes, submitted_at
-         FROM tracer_surveys"
-    );
+    if ((int) $pdo->query('SELECT COUNT(*) FROM tracer_surveys')->fetchColumn() > 0) {
+        fwrite(STDERR, "Legacy survey records exist; back up and reconcile them before Step 7.\n");
+        exit(1);
+    }
+    fwrite(STDOUT, "Empty legacy tracer_surveys table remains; follow STEP7_UPDATE.md to remove it manually.\n");
 }
 
-$pdo->exec('UPDATE alumni_profiles SET batch_year = graduation_year WHERE batch_year IS NULL AND graduation_year IS NOT NULL');
+// Legacy installations may still have graduation_year. Never discard conflicting years.
+$check->execute(['alumni_profiles', 'graduation_year']);
+if ((int) $check->fetchColumn() > 0) {
+    $pdo->exec('UPDATE alumni_profiles SET batch_year = graduation_year WHERE batch_year IS NULL AND graduation_year IS NOT NULL');
+    if ((int) $pdo->query('SELECT COUNT(*) FROM alumni_profiles WHERE graduation_year IS NOT NULL AND NOT (graduation_year <=> batch_year)')->fetchColumn() > 0) {
+        fwrite(STDERR, "Conflicting graduation and batch years; resolve manually before Step 6.\n");
+        exit(1);
+    }
+    fwrite(STDOUT, "Legacy graduation_year remains; follow STEP6_UPDATE.md to remove it manually.\n");
+}
 $pdo->exec(
     "CREATE OR REPLACE VIEW vw_exit_summary AS
      SELECT p.batch_year,
@@ -134,7 +144,7 @@ $pdo->exec(
             r.k12_exit,
             COUNT(DISTINCT r.alumni_id) AS graduate_count
      FROM alumni_profiles p
-     INNER JOIN tracer_responses r ON r.alumni_id = p.user_id
+     INNER JOIN tracer_responses r ON r.alumni_id = p.alumni_id
      WHERE r.k12_exit IS NOT NULL
      GROUP BY p.batch_year, p.shs_strand, r.survey_year, r.k12_exit"
 );

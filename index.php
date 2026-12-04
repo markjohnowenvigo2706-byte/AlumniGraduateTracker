@@ -248,16 +248,16 @@ function importRoster(PDO $pdo): array
         $find = $pdo->prepare(
             'SELECT u.id, u.email, u.role, p.lrn
              FROM users u
-             LEFT JOIN alumni_profiles p ON p.user_id = u.id
+             LEFT JOIN alumni_profiles p ON p.alumni_id = u.id
              WHERE u.email = ? OR p.lrn = ?
              FOR UPDATE'
         );
         $updateUser = $pdo->prepare('UPDATE users SET full_name = ? WHERE id = ?');
         $upsertProfile = $pdo->prepare(
             'INSERT INTO alumni_profiles
-                (user_id, lrn, graduation_year, batch_year, exit_level, shs_strand, contact_no, is_public, directory_approved)
-             VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)
-             ON DUPLICATE KEY UPDATE lrn = VALUES(lrn), graduation_year = VALUES(graduation_year),
+                (alumni_id, lrn, batch_year, exit_level, shs_strand, contact_no, is_public, directory_approved)
+             VALUES (?, ?, ?, ?, ?, ?, 0, 0)
+             ON DUPLICATE KEY UPDATE lrn = VALUES(lrn),
                  batch_year = VALUES(batch_year), exit_level = VALUES(exit_level),
                  shs_strand = VALUES(shs_strand), contact_no = VALUES(contact_no)'
         );
@@ -310,7 +310,6 @@ function importRoster(PDO $pdo): array
                 $userId,
                 $row['lrn'],
                 $row['batch_year'],
-                $row['batch_year'],
                 $row['exit_level'],
                 $row['shs_strand'],
                 $row['contact_no'],
@@ -346,11 +345,11 @@ unset($_SESSION['flash'], $_SESSION['import_result'], $_SESSION['reset_result'])
 if ($pdo instanceof PDO && isset($_SESSION['user_id'])) {
     $statement = $pdo->prepare(
         'SELECT u.id, u.full_name, u.email, u.password_hash, u.role, u.must_change_password,
-                p.lrn, p.graduation_year, p.batch_year, p.exit_level, p.school, p.shs_strand,
+                p.lrn, p.batch_year, p.exit_level, p.school, p.shs_strand,
                 p.contact_no, p.course_or_training, p.employment_status, p.city,
                 p.is_public, p.directory_approved
          FROM users u
-         LEFT JOIN alumni_profiles p ON p.user_id = u.id
+         LEFT JOIN alumni_profiles p ON p.alumni_id = u.id
          WHERE u.id = ?'
     );
     $statement->execute([(int) $_SESSION['user_id']]);
@@ -416,7 +415,7 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $statement = $pdo->prepare(
                     'SELECT u.id, u.password_hash
                      FROM users u
-                     LEFT JOIN alumni_profiles p ON p.user_id = u.id
+                     LEFT JOIN alumni_profiles p ON p.alumni_id = u.id
                      WHERE u.email = ? OR p.lrn = ?
                      LIMIT 1'
                 );
@@ -486,10 +485,10 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     if (!$isAdminSetup) {
                         $statement = $pdo->prepare(
                             'INSERT INTO alumni_profiles
-                                (user_id, lrn, graduation_year, batch_year, exit_level, directory_approved)
-                             VALUES (?, ?, ?, ?, ?, 0)'
+                                (alumni_id, lrn, batch_year, exit_level, directory_approved)
+                             VALUES (?, ?, ?, ?, 0)'
                         );
-                        $statement->execute([$userId, $lrn, $batchYear, $batchYear, $exitLevel]);
+                        $statement->execute([$userId, $lrn, $batchYear, $exitLevel]);
                     }
                     $pdo->commit();
                     session_regenerate_id(true);
@@ -561,7 +560,7 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
                 $collision->execute([$email, (int) $user['id']]);
                 $lrnCollision = $pdo->prepare(
-                    'SELECT COUNT(*) FROM alumni_profiles WHERE lrn = ? AND user_id <> ?'
+                    'SELECT COUNT(*) FROM alumni_profiles WHERE lrn = ? AND alumni_id <> ?'
                 );
                 $lrnCollision->execute([$lrn, (int) $user['id']]);
                 if ((int) $collision->fetchColumn() > 0 || (int) $lrnCollision->fetchColumn() > 0) {
@@ -572,19 +571,18 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $statement->execute([$name, $email, (int) $user['id']]);
                     $statement = $pdo->prepare(
                         'UPDATE alumni_profiles
-                         SET lrn = ?, graduation_year = ?, batch_year = ?, exit_level = ?,
+                         SET lrn = ?, batch_year = ?, exit_level = ?,
                              school = ?, shs_strand = ?, contact_no = ?, course_or_training = ?,
                              city = ?, directory_approved = CASE
                                  WHEN is_public = 0 AND ? = 1 THEN 0
                                  ELSE directory_approved
                              END,
                              is_public = ?
-                         WHERE user_id = ?'
+                         WHERE alumni_id = ?'
                     );
                     $publicRequested = postString('is_public') === '1' ? 1 : 0;
                     $statement->execute([
                         $lrn,
-                        $batchYear,
                         $batchYear,
                         $exitLevel,
                         $school,
@@ -609,6 +607,12 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $notes = postString('notes');
             $validExits = array_keys($exitOptions);
             $requiresDetails = $k12Exit !== 'Unemployed';
+            $canAlign = $requiresDetails && ($user['exit_level'] ?? '') === 'SHS_Graduate'
+                && trim((string) ($user['shs_strand'] ?? '')) !== '';
+            if (!$requiresDetails) {
+                $institution = '';
+                $title = '';
+            }
 
             if ($surveyYear === false || $surveyYear < 2000 || $surveyYear > (int) date('Y')) {
                 $error = 'Choose a valid survey year.';
@@ -641,7 +645,7 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $k12Exit,
                     $institution ?: null,
                     $title ?: null,
-                    postString('is_strand_aligned') === '1' ? 1 : 0,
+                    $canAlign && postString('is_strand_aligned') === '1' ? 1 : 0,
                     $notes ?: null,
                 ]);
                 flash('Your annual tracer response has been saved.');
@@ -695,8 +699,8 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     'SELECT u.full_name, u.email, p.lrn, p.batch_year, p.exit_level,
                             p.school, p.shs_strand, p.contact_no, p.city, p.is_public
                      FROM users u
-                     INNER JOIN alumni_profiles p ON p.user_id = u.id
-                     WHERE p.user_id = ? AND u.role = "alumni"'
+                     INNER JOIN alumni_profiles p ON p.alumni_id = u.id
+                     WHERE p.alumni_id = ? AND u.role = "alumni"'
                 );
                 $lookup->execute([$alumniId]);
                 $target = $lookup->fetch(PDO::FETCH_ASSOC);
@@ -711,9 +715,9 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 } else {
                     $statement = $pdo->prepare(
                         'UPDATE alumni_profiles p
-                         INNER JOIN users u ON u.id = p.user_id
+                         INNER JOIN users u ON u.id = p.alumni_id
                          SET p.directory_approved = ?
-                         WHERE p.user_id = ? AND u.role = "alumni" AND p.is_public = 1'
+                         WHERE p.alumni_id = ? AND u.role = "alumni" AND p.is_public = 1'
                     );
                     $statement->execute([(int) $approved, $alumniId]);
                     if ($statement->rowCount() === 1) {
@@ -789,14 +793,14 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     'SELECT u.id, u.full_name, u.email, p.lrn, p.batch_year, p.exit_level,
                             p.school, p.shs_strand, p.contact_no, p.city
                      FROM users u
-                     INNER JOIN alumni_profiles p ON p.user_id = u.id
+                     INNER JOIN alumni_profiles p ON p.alumni_id = u.id
                      WHERE u.role = "alumni" AND p.is_public = 1 AND p.directory_approved = 0
                      FOR UPDATE'
                 )->fetchAll(PDO::FETCH_ASSOC);
                 $approve = $pdo->prepare(
                     'UPDATE alumni_profiles
                      SET directory_approved = 1
-                     WHERE user_id = ? AND is_public = 1 AND directory_approved = 0'
+                     WHERE alumni_id = ? AND is_public = 1 AND directory_approved = 0'
                 );
                 foreach ($pending as $candidate) {
                     if (!alumniProfileCompletion($candidate)['complete']) {
@@ -917,7 +921,7 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
                     COUNT(DISTINCT u.id) AS cohort_count,
                     COUNT(DISTINCT r.alumni_id) AS respondent_count
              FROM users u
-             INNER JOIN alumni_profiles p ON p.user_id = u.id
+             INNER JOIN alumni_profiles p ON p.alumni_id = u.id
              LEFT JOIN tracer_responses r ON r.alumni_id = u.id AND r.survey_year = ?
              WHERE u.role = "alumni"
              GROUP BY p.batch_year, p.exit_level, p.shs_strand
@@ -931,7 +935,7 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
                     COUNT(r.tracer_id) AS response_count,
                     SUM(r.is_strand_aligned) AS aligned_count
              FROM tracer_responses r
-             INNER JOIN alumni_profiles p ON p.user_id = r.alumni_id
+             INNER JOIN alumni_profiles p ON p.alumni_id = r.alumni_id
              WHERE r.survey_year = ?
              GROUP BY p.shs_strand
              ORDER BY response_count DESC, shs_strand'
@@ -998,7 +1002,7 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
     $whereSql = implode(' AND ', $where);
 
     $statement = $pdo->prepare(
-        'SELECT COUNT(*) FROM users u INNER JOIN alumni_profiles p ON p.user_id = u.id WHERE ' . $whereSql
+        'SELECT COUNT(*) FROM users u INNER JOIN alumni_profiles p ON p.alumni_id = u.id WHERE ' . $whereSql
     );
     $statement->execute($whereParams);
     $registryTotal = (int) $statement->fetchColumn();
@@ -1009,7 +1013,7 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
                        p.is_public, p.directory_approved'
         . ($staff ? ', u.email, p.lrn, p.contact_no,
                        (SELECT COUNT(*) FROM tracer_responses r2 WHERE r2.alumni_id = u.id AND r2.survey_year = ?) AS has_response' : '')
-        . ' FROM users u INNER JOIN alumni_profiles p ON p.user_id = u.id WHERE ' . $whereSql
+        . ' FROM users u INNER JOIN alumni_profiles p ON p.alumni_id = u.id WHERE ' . $whereSql
         . ' ORDER BY ' . $sortMap[$sort] . ' ' . strtoupper($order) . ', u.full_name ASC'
         . ' LIMIT ' . $perPage . ' OFFSET ' . (($pageNumber - 1) * $perPage);
     $statement = $pdo->prepare($listSql);
@@ -1049,7 +1053,7 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
         $statement = $pdo->prepare(
             'SELECT u.id, u.full_name, u.email, p.lrn, p.batch_year, p.exit_level, p.shs_strand, p.contact_no
              FROM users u
-             INNER JOIN alumni_profiles p ON p.user_id = u.id
+             INNER JOIN alumni_profiles p ON p.alumni_id = u.id
              WHERE u.role = "alumni"
                AND NOT EXISTS (SELECT 1 FROM tracer_responses r WHERE r.alumni_id = u.id AND r.survey_year = ?)
              ORDER BY p.batch_year DESC, u.full_name
@@ -1061,7 +1065,7 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
         if ($isAdmin) {
             $pendingProfiles = $pdo->query(
                 'SELECT u.id, u.full_name, p.batch_year, p.exit_level, p.school, p.shs_strand, p.city
-                 FROM users u INNER JOIN alumni_profiles p ON p.user_id = u.id
+                 FROM users u INNER JOIN alumni_profiles p ON p.alumni_id = u.id
                  WHERE u.role = "alumni" AND p.is_public = 1 AND p.directory_approved = 0
                  ORDER BY p.updated_at DESC
                  LIMIT 50'
@@ -1089,7 +1093,7 @@ if (
                 r.is_strand_aligned, r.updated_at
          FROM tracer_responses r
          INNER JOIN users u ON u.id = r.alumni_id
-         INNER JOIN alumni_profiles p ON p.user_id = r.alumni_id
+         INNER JOIN alumni_profiles p ON p.alumni_id = r.alumni_id
          WHERE r.survey_year = ?
          ORDER BY p.batch_year DESC, p.shs_strand, u.full_name'
     );
@@ -1123,7 +1127,7 @@ if (
                      WHEN p.is_public = 1 THEN "Awaiting approval" ELSE "Private" END AS directory_status,
                 (SELECT r.k12_exit FROM tracer_responses r WHERE r.alumni_id = u.id AND r.survey_year = ?) AS k12_exit
          FROM users u
-         INNER JOIN alumni_profiles p ON p.user_id = u.id
+         INNER JOIN alumni_profiles p ON p.alumni_id = u.id
          WHERE u.role = "alumni"'
         . ($onlyPending ? ' AND NOT EXISTS (SELECT 1 FROM tracer_responses rn WHERE rn.alumni_id = u.id AND rn.survey_year = ?)' : '')
         . ' ORDER BY p.batch_year DESC, u.full_name'
@@ -1856,7 +1860,7 @@ $maxExitCount = max(1, max($exitCounts));
                     <article class="content-card survey-card">
                         <div class="section-heading"><div><span class="eyebrow">ANNUAL CHECK-IN</span><h2>What are you doing now?</h2></div><span class="survey-icon">↗</span></div>
                         <p class="muted">Choose the option that best describes your current situation. You can submit one response per year and update it later.</p>
-                        <form method="post" class="stack-form" data-tracer-form data-responses="<?= h(json_encode($myResponses, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)) ?>">
+                        <form method="post" class="stack-form" data-tracer-form data-can-align="<?= ($profile['exit_level'] === 'SHS_Graduate' && trim((string) $profile['shs_strand']) !== '') ? '1' : '0' ?>" data-responses="<?= h(json_encode($myResponses, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)) ?>">
                             <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
                             <input type="hidden" name="action" value="save_survey">
                             <label>Survey year<select name="survey_year" data-survey-year><?php for ($year = $currentYear; $year >= $currentYear - 5; $year--): ?><option value="<?= $year ?>" <?= $year === $currentYear ? 'selected' : '' ?>><?= $year ?><?= isset($myResponses[$year]) ? ' · submitted' : '' ?></option><?php endfor; ?></select></label>
@@ -1865,7 +1869,7 @@ $maxExitCount = max(1, max($exitCounts));
                                 <label><span data-institution-label>University / college</span><input name="institution_or_company" maxlength="255" value="<?= h($formResponse['institution_or_company'] ?? '') ?>" data-exit-required></label>
                                 <label><span data-outcome-label>Degree or course</span><input name="course_or_job_title" maxlength="180" value="<?= h($formResponse['course_or_job_title'] ?? '') ?>" data-exit-required></label>
                             </div>
-                            <label class="check-label"><input type="checkbox" name="is_strand_aligned" value="1" <?= !empty($formResponse['is_strand_aligned']) ? 'checked' : '' ?>> Optional: if you have an SHS strand, my current course, work, business, or training is related to it.</label>
+                            <label class="check-label" data-alignment-field><input type="checkbox" name="is_strand_aligned" value="1" <?= !empty($formResponse['is_strand_aligned']) ? 'checked' : '' ?>> Optional: if you have an SHS strand, my current course, work, business, or training is related to it.</label>
                             <label>Additional information <small>Optional</small><textarea name="notes" rows="4" maxlength="1000" placeholder="Anything else you would like the school to know"><?= h($formResponse['notes'] ?? '') ?></textarea></label>
                             <button class="button button-primary full" type="submit">Submit / update annual response <span>→</span></button>
                         </form>

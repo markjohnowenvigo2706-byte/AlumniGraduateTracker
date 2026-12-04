@@ -18,9 +18,8 @@ CREATE TABLE IF NOT EXISTS users (
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS alumni_profiles (
-    user_id INT UNSIGNED NOT NULL,
+    alumni_id INT UNSIGNED NOT NULL,
     lrn VARCHAR(20) NULL,
-    graduation_year SMALLINT UNSIGNED NULL,
     batch_year SMALLINT UNSIGNED NULL,
     exit_level ENUM('JHS_Completer', 'SHS_Graduate') NOT NULL DEFAULT 'SHS_Graduate',
     school VARCHAR(150) NULL,
@@ -32,27 +31,11 @@ CREATE TABLE IF NOT EXISTS alumni_profiles (
     is_public TINYINT(1) NOT NULL DEFAULT 0,
     directory_approved TINYINT(1) NOT NULL DEFAULT 1,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (user_id),
+    PRIMARY KEY (alumni_id),
     UNIQUE KEY uq_alumni_profiles_lrn (lrn),
-    KEY idx_profiles_graduation_year (graduation_year),
     KEY idx_profiles_batch_year (batch_year),
     KEY idx_profiles_employment_status (employment_status),
-    CONSTRAINT fk_profiles_user FOREIGN KEY (user_id)
-        REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS tracer_surveys (
-    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-    user_id INT UNSIGNED NOT NULL,
-    survey_year SMALLINT UNSIGNED NOT NULL,
-    current_status ENUM('employed', 'self_employed', 'studying', 'seeking', 'other') NOT NULL,
-    field_related TINYINT(1) NOT NULL DEFAULT 0,
-    notes VARCHAR(1000) NULL,
-    submitted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    PRIMARY KEY (id),
-    UNIQUE KEY uq_survey_user_year (user_id, survey_year),
-    KEY idx_survey_year_status (survey_year, current_status),
-    CONSTRAINT fk_surveys_user FOREIGN KEY (user_id)
+    CONSTRAINT fk_profiles_user FOREIGN KEY (alumni_id)
         REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
@@ -60,7 +43,7 @@ CREATE TABLE IF NOT EXISTS tracer_responses (
     tracer_id INT UNSIGNED NOT NULL AUTO_INCREMENT,
     alumni_id INT UNSIGNED NOT NULL,
     survey_year SMALLINT UNSIGNED NOT NULL,
-    k12_exit ENUM('Higher_Education', 'Employment', 'Entrepreneurship', 'Middle_Level_Skills', 'Unemployed') NULL,
+    k12_exit ENUM('Higher_Education', 'Employment', 'Entrepreneurship', 'Middle_Level_Skills', 'Unemployed') NOT NULL,
     institution_or_company VARCHAR(255) NULL,
     course_or_job_title VARCHAR(180) NULL,
     is_strand_aligned TINYINT(1) NOT NULL DEFAULT 0,
@@ -70,7 +53,7 @@ CREATE TABLE IF NOT EXISTS tracer_responses (
     UNIQUE KEY uq_tracer_alumni_year (alumni_id, survey_year),
     KEY idx_tracer_year_exit (survey_year, k12_exit),
     CONSTRAINT fk_tracer_alumni FOREIGN KEY (alumni_id)
-        REFERENCES alumni_profiles(user_id) ON DELETE CASCADE
+        REFERENCES alumni_profiles(alumni_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS alumni_opportunities (
@@ -94,6 +77,6 @@ SELECT p.batch_year,
        r.k12_exit,
        COUNT(DISTINCT r.alumni_id) AS graduate_count
 FROM alumni_profiles p
-INNER JOIN tracer_responses r ON r.alumni_id = p.user_id
+INNER JOIN tracer_responses r ON r.alumni_id = p.alumni_id
 WHERE r.k12_exit IS NOT NULL
 GROUP BY p.batch_year, p.shs_strand, r.survey_year, r.k12_exit;

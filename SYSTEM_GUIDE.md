@@ -163,7 +163,7 @@ Authentication is kept separate from graduate profile data.
 | Table / view | Purpose |
 |---|---|
 | `users` | Account name, unique email, password hash, role, and first-login password-change flag. |
-| `alumni_profiles` | LRN, batch year, JHS/SHS exit level, school, strand, contact/location, and directory consent/approval. `user_id` links a profile to `users.id`. |
+| `alumni_profiles` | LRN, batch year, JHS/SHS exit level, school, strand, contact/location, and directory consent/approval. `alumni_id` links a profile to `users.id`. |
 | `tracer_responses` | Annual K–12 exit, provider/company, course/job details, strand alignment, notes, and update timestamp. `alumni_id` refers to the same account/profile identifier. |
 | `alumni_opportunities` | Scholarship, job, and reunion bulletin posts and the staff member who posted them. |
 | `vw_exit_summary` | Aggregates classified response counts by batch year, SHS strand, survey year, and K–12 exit. |
