@@ -70,3 +70,18 @@ Authentication details are normalized in `users`. `alumni_profiles` stores LRN a
 Alumni profiles are private by default. A graduate must opt in and an admin must approve publication before profile details appear in the alumni directory. Contact information and LRN are not displayed in the public directory.
 
 Do not expose this starter installation to the public internet without production-grade account recovery, rate limiting, deployment secrets, backups, access controls, and a privacy review.
+
+## ACCOUNTS
+SUPER ADMIN
+EMAIL:admin@gmail.com
+PASS:admin@1234
+
+ADMIN
+EMAIL:philipdineros@gmail.com
+PASS: dinerospogi1234
+
+ALUMNI
+EMAIL:Lance Llaguno
+PASS:lance12345
+
+
