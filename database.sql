@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS alumni_profiles (
     batch_year SMALLINT UNSIGNED NULL,
     exit_level ENUM('JHS_Completer', 'SHS_Graduate') NOT NULL DEFAULT 'SHS_Graduate',
     school VARCHAR(150) NULL,
-    strand VARCHAR(100) NULL,
+    shs_strand VARCHAR(100) NULL,
     course_or_training VARCHAR(150) NULL,
     employment_status ENUM('employed', 'self_employed', 'studying', 'seeking', 'other') NOT NULL DEFAULT 'other',
     contact_no VARCHAR(40) NULL,
@@ -89,11 +89,11 @@ CREATE TABLE IF NOT EXISTS alumni_opportunities (
 
 CREATE OR REPLACE VIEW vw_exit_summary AS
 SELECT p.batch_year,
-       p.strand AS shs_strand,
+       p.shs_strand,
        r.survey_year,
        r.k12_exit,
        COUNT(DISTINCT r.alumni_id) AS graduate_count
 FROM alumni_profiles p
 INNER JOIN tracer_responses r ON r.alumni_id = p.user_id
 WHERE r.k12_exit IS NOT NULL
-GROUP BY p.batch_year, p.strand, r.survey_year, r.k12_exit;
+GROUP BY p.batch_year, p.shs_strand, r.survey_year, r.k12_exit;

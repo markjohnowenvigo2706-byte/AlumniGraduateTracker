@@ -20,6 +20,18 @@ foreach (['users', 'alumni_profiles'] as $requiredTable) {
     }
 }
 
+// Rename the legacy column only when it has not already been renamed.
+$strandCheck = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS
+    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'alumni_profiles'
+    AND COLUMN_NAME IN ('strand', 'shs_strand')");
+$strandColumns = $strandCheck->fetchAll(PDO::FETCH_COLUMN);
+if (in_array('strand', $strandColumns, true) && !in_array('shs_strand', $strandColumns, true)) {
+    $pdo->exec('ALTER TABLE alumni_profiles CHANGE COLUMN strand shs_strand VARCHAR(100) NULL');
+} elseif (in_array('strand', $strandColumns, true) || !in_array('shs_strand', $strandColumns, true)) {
+    fwrite(STDERR, "Unexpected strand columns; inspect alumni_profiles before migrating.\n");
+    exit(1);
+}
+
 $columns = [
     'users' => [
         'must_change_password' => 'TINYINT(1) NOT NULL DEFAULT 0',
@@ -117,14 +129,14 @@ $pdo->exec('UPDATE alumni_profiles SET batch_year = graduation_year WHERE batch_
 $pdo->exec(
     "CREATE OR REPLACE VIEW vw_exit_summary AS
      SELECT p.batch_year,
-            p.strand AS shs_strand,
+            p.shs_strand,
             r.survey_year,
             r.k12_exit,
             COUNT(DISTINCT r.alumni_id) AS graduate_count
      FROM alumni_profiles p
      INNER JOIN tracer_responses r ON r.alumni_id = p.user_id
      WHERE r.k12_exit IS NOT NULL
-     GROUP BY p.batch_year, p.strand, r.survey_year, r.k12_exit"
+     GROUP BY p.batch_year, p.shs_strand, r.survey_year, r.k12_exit"
 );
 
 fwrite(STDOUT, "Database migration completed successfully. Existing user and survey data was preserved.\n");

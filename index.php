@@ -73,7 +73,7 @@ function alumniProfileCompletion(array $profile): array
     $batchYear = filter_var(trim((string) ($profile['batch_year'] ?? '')), FILTER_VALIDATE_INT);
     $exitLevel = trim((string) ($profile['exit_level'] ?? ''));
     $school = trim((string) ($profile['school'] ?? ''));
-    $strand = trim((string) ($profile['strand'] ?? ''));
+    $strand = trim((string) ($profile['shs_strand'] ?? ''));
     $contactNo = trim((string) ($profile['contact_no'] ?? ''));
     $city = trim((string) ($profile['city'] ?? ''));
 
@@ -225,7 +225,7 @@ function importRoster(PDO $pdo): array
                 'email' => $email,
                 'batch_year' => (int) $batchYear,
                 'exit_level' => $exitLevel,
-                'strand' => $exitLevel === 'SHS_Graduate' ? ($strand ?: null) : null,
+                'shs_strand' => $exitLevel === 'SHS_Graduate' ? ($strand ?: null) : null,
                 'contact_no' => $contact ?: null,
                 'line' => $lineNumber,
             ];
@@ -255,11 +255,11 @@ function importRoster(PDO $pdo): array
         $updateUser = $pdo->prepare('UPDATE users SET full_name = ? WHERE id = ?');
         $upsertProfile = $pdo->prepare(
             'INSERT INTO alumni_profiles
-                (user_id, lrn, graduation_year, batch_year, exit_level, strand, contact_no, is_public, directory_approved)
+                (user_id, lrn, graduation_year, batch_year, exit_level, shs_strand, contact_no, is_public, directory_approved)
              VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)
              ON DUPLICATE KEY UPDATE lrn = VALUES(lrn), graduation_year = VALUES(graduation_year),
                  batch_year = VALUES(batch_year), exit_level = VALUES(exit_level),
-                 strand = VALUES(strand), contact_no = VALUES(contact_no)'
+                 shs_strand = VALUES(shs_strand), contact_no = VALUES(contact_no)'
         );
         $insertUser = $pdo->prepare(
             'INSERT INTO users (full_name, email, password_hash, role, must_change_password)
@@ -312,7 +312,7 @@ function importRoster(PDO $pdo): array
                 $row['batch_year'],
                 $row['batch_year'],
                 $row['exit_level'],
-                $row['strand'],
+                $row['shs_strand'],
                 $row['contact_no'],
             ]);
         }
@@ -346,7 +346,7 @@ unset($_SESSION['flash'], $_SESSION['import_result'], $_SESSION['reset_result'])
 if ($pdo instanceof PDO && isset($_SESSION['user_id'])) {
     $statement = $pdo->prepare(
         'SELECT u.id, u.full_name, u.email, u.password_hash, u.role, u.must_change_password,
-                p.lrn, p.graduation_year, p.batch_year, p.exit_level, p.school, p.strand,
+                p.lrn, p.graduation_year, p.batch_year, p.exit_level, p.school, p.shs_strand,
                 p.contact_no, p.course_or_training, p.employment_status, p.city,
                 p.is_public, p.directory_approved
          FROM users u
@@ -534,7 +534,7 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $batchYear = filter_var($yearValue, FILTER_VALIDATE_INT);
             $exitLevel = postString('exit_level');
             $school = postString('school');
-            $strand = $exitLevel === 'SHS_Graduate' ? postString('strand') : '';
+            $strand = $exitLevel === 'SHS_Graduate' ? postString('shs_strand') : '';
             $contactNo = postString('contact_no');
             $course = postString('course_or_training');
             $city = postString('city');
@@ -545,7 +545,7 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 'batch_year' => $yearValue,
                 'exit_level' => $exitLevel,
                 'school' => $school,
-                'strand' => $strand,
+                'shs_strand' => $strand,
                 'contact_no' => $contactNo,
                 'city' => $city,
             ]);
@@ -573,7 +573,7 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     $statement = $pdo->prepare(
                         'UPDATE alumni_profiles
                          SET lrn = ?, graduation_year = ?, batch_year = ?, exit_level = ?,
-                             school = ?, strand = ?, contact_no = ?, course_or_training = ?,
+                             school = ?, shs_strand = ?, contact_no = ?, course_or_training = ?,
                              city = ?, directory_approved = CASE
                                  WHEN is_public = 0 AND ? = 1 THEN 0
                                  ELSE directory_approved
@@ -693,7 +693,7 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $lookup = $pdo->prepare(
                     'SELECT u.full_name, u.email, p.lrn, p.batch_year, p.exit_level,
-                            p.school, p.strand, p.contact_no, p.city, p.is_public
+                            p.school, p.shs_strand, p.contact_no, p.city, p.is_public
                      FROM users u
                      INNER JOIN alumni_profiles p ON p.user_id = u.id
                      WHERE p.user_id = ? AND u.role = "alumni"'
@@ -787,7 +787,7 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $pending = $pdo->query(
                     'SELECT u.id, u.full_name, u.email, p.lrn, p.batch_year, p.exit_level,
-                            p.school, p.strand, p.contact_no, p.city
+                            p.school, p.shs_strand, p.contact_no, p.city
                      FROM users u
                      INNER JOIN alumni_profiles p ON p.user_id = u.id
                      WHERE u.role = "alumni" AND p.is_public = 1 AND p.directory_approved = 0
@@ -913,28 +913,28 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
             : 0;
 
         $statement = $pdo->prepare(
-            'SELECT p.batch_year, p.exit_level, COALESCE(NULLIF(p.strand, ""), "Not specified") AS strand,
+            'SELECT p.batch_year, p.exit_level, COALESCE(NULLIF(p.shs_strand, ""), "Not specified") AS shs_strand,
                     COUNT(DISTINCT u.id) AS cohort_count,
                     COUNT(DISTINCT r.alumni_id) AS respondent_count
              FROM users u
              INNER JOIN alumni_profiles p ON p.user_id = u.id
              LEFT JOIN tracer_responses r ON r.alumni_id = u.id AND r.survey_year = ?
              WHERE u.role = "alumni"
-             GROUP BY p.batch_year, p.exit_level, p.strand
-             ORDER BY p.batch_year DESC, p.exit_level, p.strand'
+             GROUP BY p.batch_year, p.exit_level, p.shs_strand
+             ORDER BY p.batch_year DESC, p.exit_level, p.shs_strand'
         );
         $statement->execute([(int) $selectedYear]);
         $rateRows = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         $statement = $pdo->prepare(
-            'SELECT COALESCE(NULLIF(p.strand, ""), "Not specified") AS strand,
+            'SELECT COALESCE(NULLIF(p.shs_strand, ""), "Not specified") AS shs_strand,
                     COUNT(r.tracer_id) AS response_count,
                     SUM(r.is_strand_aligned) AS aligned_count
              FROM tracer_responses r
              INNER JOIN alumni_profiles p ON p.user_id = r.alumni_id
              WHERE r.survey_year = ?
-             GROUP BY p.strand
-             ORDER BY response_count DESC, strand'
+             GROUP BY p.shs_strand
+             ORDER BY response_count DESC, shs_strand'
         );
         $statement->execute([(int) $selectedYear]);
         $alignmentRows = $statement->fetchAll(PDO::FETCH_ASSOC);
@@ -954,7 +954,7 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
     $filterLevel = in_array(getString('level'), ['JHS_Completer', 'SHS_Graduate'], true) ? getString('level') : '';
     $filterResponse = in_array(getString('response'), ['responded', 'pending'], true) ? getString('response') : '';
     $filterDirectory = in_array(getString('dir'), ['approved', 'awaiting', 'private'], true) ? getString('dir') : '';
-    $sortMap = ['name' => 'u.full_name', 'batch' => 'p.batch_year', 'strand' => 'p.strand', 'level' => 'p.exit_level'];
+    $sortMap = ['name' => 'u.full_name', 'batch' => 'p.batch_year', 'strand' => 'p.shs_strand', 'level' => 'p.exit_level'];
     $sort = array_key_exists(getString('sort'), $sortMap) ? getString('sort') : 'batch';
     $order = getString('order') === 'asc' ? 'asc' : 'desc';
     $pageNumber = max(1, (int) getString('page'));
@@ -988,10 +988,10 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
     if ($search !== '') {
         $term = '%' . $search . '%';
         if ($staff) {
-            $where[] = '(u.full_name LIKE ? OR p.school LIKE ? OR p.strand LIKE ? OR p.city LIKE ? OR u.email LIKE ? OR p.lrn LIKE ?)';
+            $where[] = '(u.full_name LIKE ? OR p.school LIKE ? OR p.shs_strand LIKE ? OR p.city LIKE ? OR u.email LIKE ? OR p.lrn LIKE ?)';
             array_push($whereParams, $term, $term, $term, $term, $term, $term);
         } else {
-            $where[] = '(u.full_name LIKE ? OR p.school LIKE ? OR p.strand LIKE ? OR p.city LIKE ?)';
+            $where[] = '(u.full_name LIKE ? OR p.school LIKE ? OR p.shs_strand LIKE ? OR p.city LIKE ?)';
             array_push($whereParams, $term, $term, $term, $term);
         }
     }
@@ -1005,7 +1005,7 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
     $totalPages = max(1, (int) ceil($registryTotal / $perPage));
     $pageNumber = min($pageNumber, $totalPages);
 
-    $listSql = 'SELECT u.id, u.full_name, p.batch_year, p.exit_level, p.school, p.strand, p.city,
+    $listSql = 'SELECT u.id, u.full_name, p.batch_year, p.exit_level, p.school, p.shs_strand, p.city,
                        p.is_public, p.directory_approved'
         . ($staff ? ', u.email, p.lrn, p.contact_no,
                        (SELECT COUNT(*) FROM tracer_responses r2 WHERE r2.alumni_id = u.id AND r2.survey_year = ?) AS has_response' : '')
@@ -1047,7 +1047,7 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
         $trendRows = array_reverse($trendRows);
 
         $statement = $pdo->prepare(
-            'SELECT u.id, u.full_name, u.email, p.lrn, p.batch_year, p.exit_level, p.strand, p.contact_no
+            'SELECT u.id, u.full_name, u.email, p.lrn, p.batch_year, p.exit_level, p.shs_strand, p.contact_no
              FROM users u
              INNER JOIN alumni_profiles p ON p.user_id = u.id
              WHERE u.role = "alumni"
@@ -1060,7 +1060,7 @@ if ($pdo instanceof PDO && $user && (int) $user['must_change_password'] === 0) {
 
         if ($isAdmin) {
             $pendingProfiles = $pdo->query(
-                'SELECT u.id, u.full_name, p.batch_year, p.exit_level, p.school, p.strand, p.city
+                'SELECT u.id, u.full_name, p.batch_year, p.exit_level, p.school, p.shs_strand, p.city
                  FROM users u INNER JOIN alumni_profiles p ON p.user_id = u.id
                  WHERE u.role = "alumni" AND p.is_public = 1 AND p.directory_approved = 0
                  ORDER BY p.updated_at DESC
@@ -1085,13 +1085,13 @@ if (
 ) {
     $statement = $pdo->prepare(
         'SELECT r.survey_year, r.k12_exit, u.full_name, u.email, p.lrn, p.batch_year,
-                p.exit_level, p.strand, r.institution_or_company, r.course_or_job_title,
+                p.exit_level, p.shs_strand, r.institution_or_company, r.course_or_job_title,
                 r.is_strand_aligned, r.updated_at
          FROM tracer_responses r
          INNER JOIN users u ON u.id = r.alumni_id
          INNER JOIN alumni_profiles p ON p.user_id = r.alumni_id
          WHERE r.survey_year = ?
-         ORDER BY p.batch_year DESC, p.strand, u.full_name'
+         ORDER BY p.batch_year DESC, p.shs_strand, u.full_name'
     );
     $statement->execute([(int) $selectedYear]);
     header('Content-Type: text/csv; charset=utf-8');
@@ -1117,7 +1117,7 @@ if (
 ) {
     $onlyPending = $_GET['export'] === 'nonrespondents';
     $statement = $pdo->prepare(
-        'SELECT u.full_name, u.email, p.lrn, p.batch_year, p.exit_level, p.strand, p.school,
+        'SELECT u.full_name, u.email, p.lrn, p.batch_year, p.exit_level, p.shs_strand, p.school,
                 p.contact_no, p.city,
                 CASE WHEN p.is_public = 1 AND p.directory_approved = 1 THEN "Approved"
                      WHEN p.is_public = 1 THEN "Awaiting approval" ELSE "Private" END AS directory_status,
@@ -1507,7 +1507,7 @@ $maxExitCount = max(1, max($exitCounts));
                     <div class="table-wrap">
                         <table id="rate-table"><thead><tr><th>Batch</th><th>Exit level</th><th>SHS strand</th><th>Alumni</th><th>Responded</th><th>Rate</th></tr></thead><tbody>
                             <?php foreach ($rateRows as $row): $rate = (int) $row['cohort_count'] > 0 ? (int) round((int) $row['respondent_count'] * 100 / (int) $row['cohort_count']) : 0; ?>
-                                <tr><td><?= h($row['batch_year'] ?: 'Not set') ?></td><td><?= $row['exit_level'] === 'JHS_Completer' ? 'JHS completer' : 'SHS graduate' ?></td><td><?= h($row['strand']) ?></td><td><?= (int) $row['cohort_count'] ?></td><td><?= (int) $row['respondent_count'] ?></td><td><div class="rate-cell"><div class="meter"><span style="width: <?= $rate ?>%"></span></div><span class="status"><?= $rate ?>%</span></div></td></tr>
+                                <tr><td><?= h($row['batch_year'] ?: 'Not set') ?></td><td><?= $row['exit_level'] === 'JHS_Completer' ? 'JHS completer' : 'SHS graduate' ?></td><td><?= h($row['shs_strand']) ?></td><td><?= (int) $row['cohort_count'] ?></td><td><?= (int) $row['respondent_count'] ?></td><td><div class="rate-cell"><div class="meter"><span style="width: <?= $rate ?>%"></span></div><span class="status"><?= $rate ?>%</span></div></td></tr>
                             <?php endforeach; ?>
                             <?php if (!$rateRows): ?><tr><td colspan="6" class="empty">Add batch and strand details to alumni profiles to see cohort response rates.</td></tr><?php endif; ?>
                         </tbody></table>
@@ -1519,7 +1519,7 @@ $maxExitCount = max(1, max($exitCounts));
                     <div class="table-wrap">
                         <table><thead><tr><th>SHS strand</th><th>Responses</th><th>Strand-aligned</th><th>Alignment rate</th></tr></thead><tbody>
                             <?php foreach ($alignmentRows as $row): $alignmentRate = (int) $row['response_count'] > 0 ? (int) round((int) $row['aligned_count'] * 100 / (int) $row['response_count']) : 0; ?>
-                                <tr><td><?= h($row['strand']) ?></td><td><?= (int) $row['response_count'] ?></td><td><?= (int) $row['aligned_count'] ?></td><td><div class="rate-cell"><div class="meter"><span style="width: <?= $alignmentRate ?>%"></span></div><span class="status"><?= $alignmentRate ?>%</span></div></td></tr>
+                                <tr><td><?= h($row['shs_strand']) ?></td><td><?= (int) $row['response_count'] ?></td><td><?= (int) $row['aligned_count'] ?></td><td><div class="rate-cell"><div class="meter"><span style="width: <?= $alignmentRate ?>%"></span></div><span class="status"><?= $alignmentRate ?>%</span></div></td></tr>
                             <?php endforeach; ?>
                             <?php if (!$alignmentRows): ?><tr><td colspan="4" class="empty">Strand analytics will appear when tracer responses are submitted.</td></tr><?php endif; ?>
                         </tbody></table>
@@ -1572,7 +1572,7 @@ $maxExitCount = max(1, max($exitCounts));
                                     <td><div class="person-cell"><span class="avatar"><?= h(strtoupper(substr((string) $graduate['full_name'], 0, 1))) ?></span><span class="person-meta"><strong><?= h($graduate['full_name']) ?></strong><small><?= h($graduate['email']) ?></small></span></div></td>
                                     <td><?= h($graduate['lrn'] ?: 'LRN not set') ?><small><?= h($graduate['contact_no'] ?: 'No contact number') ?></small></td>
                                     <td><?= h($graduate['batch_year'] ?: '—') ?><small><?= $graduate['exit_level'] === 'JHS_Completer' ? 'JHS completer' : 'SHS graduate' ?></small></td>
-                                    <td><?= h($graduate['strand'] ?: '—') ?></td>
+                                    <td><?= h($graduate['shs_strand'] ?: '—') ?></td>
                                     <td><?= (int) $graduate['has_response'] > 0 ? '<span class="badge badge-ok">Responded</span>' : '<span class="badge badge-warn">Pending</span>' ?></td>
                                     <td><?= $directoryBadge($graduate) ?></td>
                                     <?php if ($isAdmin): ?>
@@ -1612,7 +1612,7 @@ $maxExitCount = max(1, max($exitCounts));
                             <ul class="cohort-list">
                                 <?php foreach ($lowCohorts as $row): $rate = (int) round((int) $row['respondent_count'] * 100 / max(1, (int) $row['cohort_count'])); ?>
                                     <li>
-                                        <div><strong>Batch <?= h($row['batch_year'] ?: 'Not set') ?></strong><small><?= $row['exit_level'] === 'JHS_Completer' ? 'JHS completer' : h($row['strand']) ?> · <?= (int) $row['respondent_count'] ?> of <?= (int) $row['cohort_count'] ?></small></div>
+                                        <div><strong>Batch <?= h($row['batch_year'] ?: 'Not set') ?></strong><small><?= $row['exit_level'] === 'JHS_Completer' ? 'JHS completer' : h($row['shs_strand']) ?> · <?= (int) $row['respondent_count'] ?> of <?= (int) $row['cohort_count'] ?></small></div>
                                         <div class="rate-cell"><div class="meter"><span style="width: <?= $rate ?>%"></span></div><span class="status"><?= $rate ?>%</span></div>
                                     </li>
                                 <?php endforeach; ?>
@@ -1637,7 +1637,7 @@ $maxExitCount = max(1, max($exitCounts));
                                 <tr>
                                     <td><div class="person-cell"><span class="avatar"><?= h(strtoupper(substr((string) $row['full_name'], 0, 1))) ?></span><span class="person-meta"><strong><?= h($row['full_name']) ?></strong><small data-email><?= h($row['email']) ?></small></span></div></td>
                                     <td><?= h($row['batch_year'] ?: '—') ?><small><?= $row['exit_level'] === 'JHS_Completer' ? 'JHS completer' : 'SHS graduate' ?></small></td>
-                                    <td><?= h($row['strand'] ?: '—') ?></td>
+                                    <td><?= h($row['shs_strand'] ?: '—') ?></td>
                                     <td><?= h($row['contact_no'] ?: 'No contact number') ?></td>
                                 </tr>
                             <?php endforeach; ?>
@@ -1698,7 +1698,7 @@ $maxExitCount = max(1, max($exitCounts));
                                 <tr>
                                     <td><div class="person-cell"><span class="avatar"><?= h(strtoupper(substr((string) $row['full_name'], 0, 1))) ?></span><strong><?= h($row['full_name']) ?></strong></div></td>
                                     <td><?= h($row['batch_year'] ?: '—') ?><small><?= $row['exit_level'] === 'JHS_Completer' ? 'JHS completer' : 'SHS graduate' ?></small></td>
-                                    <td><?= h($row['school'] ?: '—') ?></td><td><?= h($row['strand'] ?: '—') ?></td><td><?= h($row['city'] ?: '—') ?></td>
+                                    <td><?= h($row['school'] ?: '—') ?></td><td><?= h($row['shs_strand'] ?: '—') ?></td><td><?= h($row['city'] ?: '—') ?></td>
                                     <td>
                                         <form method="post" class="inline-form">
                                             <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
@@ -1840,7 +1840,7 @@ $maxExitCount = max(1, max($exitCounts));
                         <label>Batch year<input name="batch_year" type="number" min="1950" max="<?= $currentYear + 1 ?>" value="<?= h($profile['batch_year']) ?>" required></label>
                         <label>Exit level<select name="exit_level" required><option value="SHS_Graduate" <?= $profile['exit_level'] === 'SHS_Graduate' ? 'selected' : '' ?>>SHS graduate</option><option value="JHS_Completer" <?= $profile['exit_level'] === 'JHS_Completer' ? 'selected' : '' ?>>JHS completer</option></select></label>
                         <label>School<input name="school" maxlength="150" pattern=".*\S.*" title="Enter a school name, not only spaces." value="<?= h($profile['school']) ?>" required></label>
-                        <label data-shs-field>SHS strand <small>Required for SHS graduates</small><input name="strand" maxlength="100" pattern=".*\S.*" title="Enter an SHS strand, not only spaces." value="<?= h($profile['strand']) ?>" placeholder="e.g. STEM, HUMSS" <?= $profile['exit_level'] === 'SHS_Graduate' ? 'required' : '' ?>></label>
+                        <label data-shs-field>SHS strand <small>Required for SHS graduates</small><input name="shs_strand" maxlength="100" pattern=".*\S.*" title="Enter an SHS strand, not only spaces." value="<?= h($profile['shs_strand']) ?>" placeholder="e.g. STEM, HUMSS" <?= $profile['exit_level'] === 'SHS_Graduate' ? 'required' : '' ?>></label>
                         <label>Contact number<input name="contact_no" type="tel" maxlength="40" pattern=".*\S.*" title="Enter a contact number, not only spaces." value="<?= h($profile['contact_no']) ?>" required></label>
                         <label>City / municipality<input name="city" maxlength="100" pattern=".*\S.*" title="Enter a city or municipality, not only spaces." value="<?= h($profile['city']) ?>" required></label>
                         <label class="wide">Current course / training <small>Optional. JHS completers: enter your current SHS track/strand or training. SHS graduates: enter your college course or training. Leave blank if you are not enrolled; do not enter “N/A.”</small><input name="course_or_training" maxlength="150" value="<?= h($profile['course_or_training']) ?>"></label>
@@ -1920,7 +1920,7 @@ $maxExitCount = max(1, max($exitCounts));
                         <?php foreach ($directory as $graduate): ?>
                             <div class="directory-person">
                                 <span class="avatar"><?= h(strtoupper(substr((string) $graduate['full_name'], 0, 1))) ?></span>
-                                <div><strong><?= h($graduate['full_name']) ?></strong><span><?= h($graduate['school'] ?: 'Graduate') ?><?= $graduate['batch_year'] ? ' · ' . h((string) $graduate['batch_year']) : '' ?><?= $graduate['strand'] ? ' · ' . h($graduate['strand']) : '' ?></span></div>
+                                <div><strong><?= h($graduate['full_name']) ?></strong><span><?= h($graduate['school'] ?: 'Graduate') ?><?= $graduate['batch_year'] ? ' · ' . h((string) $graduate['batch_year']) : '' ?><?= $graduate['shs_strand'] ? ' · ' . h($graduate['shs_strand']) : '' ?></span></div>
                             </div>
                         <?php endforeach; ?>
                         <?php if (!$directory): ?><p class="empty">No approved public profiles match your search.</p><?php endif; ?>
