@@ -1,6 +1,6 @@
 <?php
 $host = getenv('ALUMNI_DB_HOST') ?: '127.0.0.1';
-$port = getenv('ALUMNI_DB_PORT') ?: '3307';
+$port = getenv('ALUMNI_DB_PORT') ?: '3306';
 $database = getenv('ALUMNI_DB_NAME') ?: 'alumni_tracker';
 $username = getenv('ALUMNI_DB_USER') ?: 'root';
 $password = getenv('ALUMNI_DB_PASSWORD');

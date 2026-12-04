@@ -8,12 +8,25 @@
             "ssh": "Disabled",
             "previewLimit": 50,
             "server": "localhost",
-            "port": 3307,
+            "port": 3306,
             "driver": "MySQL",
-            "name": "AlumniGraduateTracker",
+            "name": "AlumGraduateTracker",
             "database": "alumni_tracker",
-            "username": "root",
-            "password": ""
+            "username": "root"
+        },
+        {
+            "mysqlOptions": {
+                "authProtocol": "default",
+                "enableSsl": "Disabled"
+            },
+            "ssh": "Disabled",
+            "previewLimit": 50,
+            "server": "localhost",
+            "port": 3306,
+            "driver": "MariaDB",
+            "name": "Alumni_GraduteTracker",
+            "database": "alumni_tracker",
+            "username": "root"
         }
     ]
 }
