@@ -9,12 +9,28 @@
     };
 
     /* ---------- Login tabs ---------- */
-    $$('[data-tab]').forEach((tab) => {
+    const authTabs = $$('[data-tab]');
+    const authPanels = $$('[data-panel]');
+    authTabs.forEach((tab, index) => {
         tab.addEventListener('click', () => {
-            $$('[data-tab]').forEach((item) => item.classList.remove('active'));
-            $$('[data-panel]').forEach((panel) => panel.classList.add('hidden'));
-            tab.classList.add('active');
-            document.querySelector(`[data-panel="${tab.dataset.tab}"]`)?.classList.remove('hidden');
+            authTabs.forEach((item) => {
+                const active = item === tab;
+                item.classList.toggle('active', active);
+                item.setAttribute('aria-selected', active ? 'true' : 'false');
+                item.tabIndex = active ? 0 : -1;
+            });
+            authPanels.forEach((panel) => panel.classList.toggle('hidden', panel.dataset.panel !== tab.dataset.tab));
+        });
+        tab.addEventListener('keydown', (event) => {
+            let nextIndex = index;
+            if (event.key === 'ArrowRight') nextIndex = (index + 1) % authTabs.length;
+            else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + authTabs.length) % authTabs.length;
+            else if (event.key === 'Home') nextIndex = 0;
+            else if (event.key === 'End') nextIndex = authTabs.length - 1;
+            else return;
+            event.preventDefault();
+            authTabs[nextIndex].focus();
+            authTabs[nextIndex].click();
         });
     });
 

@@ -56,6 +56,15 @@ function isWithinLength(string $value, int $maximum): bool
         : strlen($value) <= $maximum;
 }
 
+function hasValidPasswordLength(string $value, int $minimumCharacters, int $maximumBytes): bool
+{
+    $characterCount = function_exists('mb_strlen')
+        ? mb_strlen($value, 'UTF-8')
+        : strlen($value);
+
+    return $characterCount >= $minimumCharacters && strlen($value) <= $maximumBytes;
+}
+
 function csvCell(mixed $value): string
 {
     $value = (string) ($value ?? '');
@@ -341,37 +350,48 @@ $exitEmploymentMap = [
 ];
 
 if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = postString('action');
+    if ($action === 'register') {
+        $activeTab = 'register';
+    } elseif ($action === 'create_admin') {
+        $activeTab = 'admin';
+    }
+
     if (!csrfIsValid()) {
         $error = 'Your form session expired. Refresh the page and try again.';
     } else {
-        $action = postString('action');
-        if ($action === 'register') {
-            $activeTab = 'register';
-        } elseif ($action === 'create_admin') {
-            $activeTab = 'admin';
-        }
-
         $mustChangePassword = $user !== null && (int) $user['must_change_password'] === 1;
         if ($mustChangePassword && !in_array($action, ['change_password', 'logout'], true)) {
             $error = 'Set a new password before using the tracker.';
         } elseif ($action === 'login') {
             $identifier = strtolower(postString('identifier'));
-            $statement = $pdo->prepare(
-                'SELECT u.id, u.password_hash
-                 FROM users u
-                 LEFT JOIN alumni_profiles p ON p.user_id = u.id
-                 WHERE u.email = ? OR p.lrn = ?
-                 LIMIT 1'
-            );
-            $statement->execute([$identifier, $identifier]);
-            $account = $statement->fetch(PDO::FETCH_ASSOC);
-            if ($account && password_verify(postPassword('password'), $account['password_hash'])) {
-                session_regenerate_id(true);
-                $_SESSION['user_id'] = (int) $account['id'];
-                flash('Welcome back.');
-                redirect();
+            $password = postPassword('password');
+            $isEmail = filter_var($identifier, FILTER_VALIDATE_EMAIL)
+                && isWithinLength($identifier, 190);
+            $isLrn = preg_match('/^\d{12}$/', $identifier) === 1;
+
+            if ($identifier === '' || $password === '') {
+                $error = 'Enter your email address or 12-digit LRN and password.';
+            } elseif (!$isEmail && !$isLrn) {
+                $error = 'Enter a valid email address or 12-digit LRN.';
+            } else {
+                $statement = $pdo->prepare(
+                    'SELECT u.id, u.password_hash
+                     FROM users u
+                     LEFT JOIN alumni_profiles p ON p.user_id = u.id
+                     WHERE u.email = ? OR p.lrn = ?
+                     LIMIT 1'
+                );
+                $statement->execute([$identifier, $identifier]);
+                $account = $statement->fetch(PDO::FETCH_ASSOC);
+                if ($account && password_verify($password, $account['password_hash'])) {
+                    session_regenerate_id(true);
+                    $_SESSION['user_id'] = (int) $account['id'];
+                    flash('Welcome back.');
+                    redirect();
+                }
+                $error = 'Email/LRN or password is incorrect.';
             }
-            $error = 'Email/LRN or password is incorrect.';
         } elseif ($action === 'register' || $action === 'create_admin') {
             $isAdminSetup = $action === 'create_admin';
             $name = postString('full_name');
@@ -386,21 +406,29 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($isAdminSetup && $adminCount > 0) {
                 $error = 'An administrator account already exists. Ask the administrator to create your account.';
-            } elseif ($name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                $error = 'Enter your name and a valid email address.';
-            } elseif (!isWithinLength($name, 150) || !isWithinLength($email, 190)) {
-                $error = 'Your name or email address is too long.';
+            } elseif ($name === '') {
+                $error = 'Enter your full name.';
+            } elseif (!isWithinLength($name, 150)) {
+                $error = 'Your name must be 150 characters or fewer.';
+            } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $error = 'Enter a valid email address.';
+            } elseif (!isWithinLength($email, 190)) {
+                $error = 'Your email address must be 190 characters or fewer.';
+            } elseif (!$isAdminSetup && !preg_match('/^\d{12}$/', $lrn)) {
+                $error = 'Enter the 12-digit LRN shown on your DepEd learner record.';
             } elseif (
                 !$isAdminSetup
-                && (!preg_match('/^\d{12}$/', $lrn)
-                    || $batchYear === false
+                && ($batchYear === false
                     || $batchYear < 1950
-                    || $batchYear > (int) date('Y') + 1
-                    || !in_array($exitLevel, $validExitLevels, true))
+                    || $batchYear > (int) date('Y') + 1)
             ) {
-                $error = 'Enter a 12-digit LRN, valid batch year, and JHS or SHS exit level.';
-            } elseif (strlen($password) < 10 || strlen($password) > 72) {
-                $error = 'Use a password between 10 and 72 bytes long.';
+                $error = 'Enter a valid batch year between 1950 and ' . ((int) date('Y') + 1) . '.';
+            } elseif (!$isAdminSetup && !in_array($exitLevel, $validExitLevels, true)) {
+                $error = 'Choose JHS completer or SHS graduate as your exit level.';
+            } elseif (!hasValidPasswordLength($password, 10, 72)) {
+                $error = 'Use a password with at least 10 characters and no more than 72 bytes.';
+            } elseif ($confirmPassword === '') {
+                $error = 'Confirm your password.';
             } elseif ($password !== $confirmPassword) {
                 $error = 'The passwords do not match.';
             } else {
@@ -447,8 +475,8 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $confirmPassword = postPassword('confirm_password');
             if (!password_verify($currentPassword, $user['password_hash'])) {
                 $error = 'The current password is incorrect.';
-            } elseif (strlen($newPassword) < 12 || strlen($newPassword) > 72) {
-                $error = 'Use a new password between 12 and 72 bytes long.';
+            } elseif (!hasValidPasswordLength($newPassword, 12, 72)) {
+                $error = 'Use a new password with at least 12 characters and no more than 72 bytes.';
             } elseif ($newPassword !== $confirmPassword) {
                 $error = 'The new passwords do not match.';
             } else {
@@ -646,8 +674,8 @@ if ($pdo instanceof PDO && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 $error = 'Enter a name and a valid email address.';
             } elseif (!isWithinLength($name, 150) || !isWithinLength($email, 190)) {
                 $error = 'The name or email address is too long.';
-            } elseif (strlen($password) < 12 || strlen($password) > 72) {
-                $error = 'Use a guidance password between 12 and 72 bytes long.';
+            } elseif (!hasValidPasswordLength($password, 12, 72)) {
+                $error = 'Use a guidance password with at least 12 characters and no more than 72 bytes.';
             } else {
                 try {
                     $statement = $pdo->prepare(
@@ -1035,6 +1063,9 @@ if (
 $adminCount = $pdo instanceof PDO
     ? (int) $pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn()
     : 0;
+if ($adminCount > 0 && $activeTab === 'admin') {
+    $activeTab = 'login';
+}
 $token = csrfToken();
 $categoryLabels = [
     'Scholarship' => 'Scholarship',
@@ -1111,44 +1142,49 @@ $maxExitCount = max(1, max($exitCounts));
             </div>
             <section class="card auth-card">
                 <div class="tabs" role="tablist">
-                    <button class="tab <?= $activeTab === 'login' ? 'active' : '' ?>" type="button" data-tab="login">Sign in</button>
-                    <button class="tab <?= $activeTab === 'register' ? 'active' : '' ?>" type="button" data-tab="register">Alumni registration</button>
-                    <?php if ($adminCount === 0): ?><button class="tab <?= $activeTab === 'admin' ? 'active' : '' ?>" type="button" data-tab="admin">First admin</button><?php endif; ?>
+                    <button id="login-tab" class="tab <?= $activeTab === 'login' ? 'active' : '' ?>" type="button" role="tab" tabindex="<?= $activeTab === 'login' ? '0' : '-1' ?>" aria-selected="<?= $activeTab === 'login' ? 'true' : 'false' ?>" aria-controls="login-panel" data-tab="login">Sign in</button>
+                    <button id="register-tab" class="tab <?= $activeTab === 'register' ? 'active' : '' ?>" type="button" role="tab" tabindex="<?= $activeTab === 'register' ? '0' : '-1' ?>" aria-selected="<?= $activeTab === 'register' ? 'true' : 'false' ?>" aria-controls="register-panel" data-tab="register">Create alumni account</button>
+                    <?php if ($adminCount === 0): ?><button id="admin-tab" class="tab <?= $activeTab === 'admin' ? 'active' : '' ?>" type="button" role="tab" tabindex="<?= $activeTab === 'admin' ? '0' : '-1' ?>" aria-selected="<?= $activeTab === 'admin' ? 'true' : 'false' ?>" aria-controls="admin-panel" data-tab="admin">First admin setup</button><?php endif; ?>
                 </div>
-                <?php if ($error): ?><p class="notice error"><?= h($error) ?></p><?php endif; ?>
-                <form class="tab-panel <?= $activeTab === 'login' ? '' : 'hidden' ?>" data-panel="login" method="post">
+                <?php if ($error): ?><p class="notice error" role="alert"><?= h($error) ?></p><?php endif; ?>
+                <form id="login-panel" class="tab-panel <?= $activeTab === 'login' ? '' : 'hidden' ?>" role="tabpanel" aria-labelledby="login-tab" data-panel="login" method="post">
                     <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
                     <input type="hidden" name="action" value="login">
                     <h2>Welcome back</h2>
                     <p class="muted">Sign in with your registered email or 12-digit LRN.</p>
-                    <label>Email or LRN<input name="identifier" autocomplete="username" required></label>
+                    <label>Email address or 12-digit LRN<input name="identifier" autocomplete="username" maxlength="190" value="<?= h(postString('identifier')) ?>" aria-describedby="login-identifier-help" required></label>
+                    <small id="login-identifier-help" class="muted">Use the same email address or DepEd LRN you registered with.</small>
                     <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
                     <button class="button button-primary full" type="submit">Sign in <span>→</span></button>
                 </form>
-                <form class="tab-panel <?= $activeTab === 'register' ? '' : 'hidden' ?>" data-panel="register" method="post">
+                <form id="register-panel" class="tab-panel <?= $activeTab === 'register' ? '' : 'hidden' ?>" role="tabpanel" aria-labelledby="register-tab" data-panel="register" method="post">
                     <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
                     <input type="hidden" name="action" value="register">
-                    <h2>Alumni registration</h2>
-                    <p class="muted">Use your own email and DepEd LRN.</p>
-                    <label>Full name<input name="full_name" autocomplete="name" maxlength="150" required></label>
-                    <label>Email address<input name="email" type="email" autocomplete="email" maxlength="190" required></label>
-                    <label>12-digit LRN<input name="lrn" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" required></label>
+                    <h2>Create your alumni account</h2>
+                    <p class="muted">Enter the required details below. Use your own email address and 12-digit DepEd LRN.</p>
+                    <label>Full name<input name="full_name" autocomplete="name" maxlength="150" value="<?= h(postString('full_name')) ?>" required></label>
+                    <label>Email address<input name="email" type="email" autocomplete="email" maxlength="190" value="<?= h(postString('email')) ?>" required></label>
+                    <label>12-digit DepEd LRN<input name="lrn" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" value="<?= h(postString('lrn')) ?>" required></label>
                     <div class="form-grid">
-                        <label>Batch year<input name="batch_year" type="number" min="1950" max="<?= $currentYear + 1 ?>" required></label>
-                        <label>Exit level<select name="exit_level" required><option value="SHS_Graduate">SHS graduate</option><option value="JHS_Completer">JHS completer</option></select></label>
+                        <label>Batch year<input name="batch_year" type="number" min="1950" max="<?= $currentYear + 1 ?>" value="<?= h(postString('batch_year')) ?>" aria-describedby="registration-batch-help" required><small id="registration-batch-help">Year you completed this school level.</small></label>
+                        <label>Exit level<select name="exit_level" aria-describedby="registration-level-help" required>
+                            <option value="">Choose your level</option>
+                            <option value="SHS_Graduate" <?= postString('exit_level') === 'SHS_Graduate' ? 'selected' : '' ?>>SHS graduate</option>
+                            <option value="JHS_Completer" <?= postString('exit_level') === 'JHS_Completer' ? 'selected' : '' ?>>JHS completer</option>
+                        </select><small id="registration-level-help">Choose the highest level you completed at this school.</small></label>
                     </div>
-                    <label>Password <small>At least 10 characters</small><input name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></label>
+                    <label>Password<input name="password" type="password" minlength="10" maxlength="72" autocomplete="new-password" aria-describedby="registration-password-help" required><small id="registration-password-help">Required. Use 10 or more characters (maximum 72 bytes).</small></label>
                     <label>Confirm password<input name="confirm_password" type="password" minlength="10" maxlength="72" autocomplete="new-password" required></label>
                     <button class="button button-primary full" type="submit">Register <span>→</span></button>
                 </form>
                 <?php if ($adminCount === 0): ?>
-                    <form class="tab-panel <?= $activeTab === 'admin' ? '' : 'hidden' ?>" data-panel="admin" method="post">
+                    <form id="admin-panel" class="tab-panel <?= $activeTab === 'admin' ? '' : 'hidden' ?>" role="tabpanel" aria-labelledby="admin-tab" data-panel="admin" method="post">
                         <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
                         <input type="hidden" name="action" value="create_admin">
                         <h2>Create the first admin</h2>
                         <p class="muted">This setup option is removed after the first admin is created.</p>
-                        <label>Full name<input name="full_name" maxlength="150" required></label>
-                        <label>Email address<input name="email" type="email" maxlength="190" required></label>
+                        <label>Full name<input name="full_name" maxlength="150" value="<?= h(postString('full_name')) ?>" required></label>
+                        <label>Email address<input name="email" type="email" maxlength="190" value="<?= h(postString('email')) ?>" required></label>
                         <label>Password <small>At least 10 characters</small><input name="password" type="password" minlength="10" maxlength="72" required></label>
                         <label>Confirm password<input name="confirm_password" type="password" minlength="10" maxlength="72" required></label>
                         <button class="button button-primary full" type="submit">Create admin</button>
@@ -1161,6 +1197,8 @@ $maxExitCount = max(1, max($exitCounts));
         $hour = (int) date('G');
         $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good evening');
         $mustChange = (int) $user['must_change_password'] === 1;
+        $profileProgressMessage = '';
+        $requiredMissingFields = [];
         $filtersActive = $filterBatch !== null || $filterLevel !== '' || $filterResponse !== '' || $filterDirectory !== '';
         $registryRequested = isset($_GET['q']) || isset($_GET['sort']) || isset($_GET['page']) || $filtersActive;
         $totalExitResponses = array_sum($exitCounts);
@@ -1207,8 +1245,20 @@ $maxExitCount = max(1, max($exitCounts));
             foreach ($checks as $label => $value) {
                 if (trim((string) $value) === '') {
                     $missingFields[] = $label;
+                    if ($label === 'LRN') {
+                        $requiredMissingFields[] = $label;
+                    }
                 }
             }
+            $optionalMissingFields = array_values(array_diff($missingFields, $requiredMissingFields));
+            $progressParts = [];
+            if ($requiredMissingFields) {
+                $progressParts[] = 'Required: ' . implode(', ', $requiredMissingFields);
+            }
+            if ($optionalMissingFields) {
+                $progressParts[] = 'Optional: ' . implode(', ', $optionalMissingFields);
+            }
+            $profileProgressMessage = implode(' · ', $progressParts);
             $completeness = (int) round((count($checks) - count($missingFields)) * 100 / count($checks));
         }
         $formResponse = $myResponses[$currentYear] ?? null;
@@ -1656,9 +1706,9 @@ $maxExitCount = max(1, max($exitCounts));
             <nav class="subnav" role="tablist" aria-label="Portal sections" data-views data-initial-view="<?= isset($_GET['q']) || isset($_GET['page']) ? 'directory' : '' ?>">
                 <button type="button" class="subnav-tab" role="tab" data-view="home">Home</button>
                 <button type="button" class="subnav-tab" role="tab" data-view="profile">My profile <?php if ($completeness < 100): ?><span class="count-pill pill-warn"><?= $completeness ?>%</span><?php endif; ?></button>
-                <button type="button" class="subnav-tab" role="tab" data-view="tracer">Annual tracer <?php if (!$surveyDone): ?><span class="count-pill pill-warn">Due</span><?php endif; ?></button>
-                <button type="button" class="subnav-tab" role="tab" data-view="bulletin">Bulletin <span class="count-pill"><?= count($opportunities) ?></span></button>
-                <button type="button" class="subnav-tab" role="tab" data-view="directory">Directory</button>
+                <button type="button" class="subnav-tab" role="tab" data-view="tracer">Annual check-in <?php if (!$surveyDone): ?><span class="count-pill pill-warn">Due</span><?php endif; ?></button>
+                <button type="button" class="subnav-tab" role="tab" data-view="bulletin">Opportunities <span class="count-pill"><?= count($opportunities) ?></span></button>
+                <button type="button" class="subnav-tab" role="tab" data-view="directory">Alumni directory</button>
                 <button type="button" class="subnav-tab" role="tab" data-view="account">Account</button>
             </nav>
 
@@ -1669,12 +1719,12 @@ $maxExitCount = max(1, max($exitCounts));
                     <ol class="checklist">
                         <li class="<?= $completeness === 100 ? 'done' : '' ?>">
                             <span class="check-mark"><?= $completeness === 100 ? '✓' : '1' ?></span>
-                            <div><strong>Complete your profile</strong><small><?= $completeness === 100 ? 'All profile details are filled in.' : 'Missing: ' . h(implode(', ', $missingFields)) ?></small><div class="meter"><span style="width: <?= $completeness ?>%"></span></div></div>
-                            <button type="button" class="button button-outline" data-view-link="profile"><?= $completeness === 100 ? 'Review' : 'Complete' ?></button>
+                            <div><strong>Profile information</strong><small><?= $completeness === 100 ? 'All profile details are filled in.' : h($profileProgressMessage) ?></small><div class="meter"><span style="width: <?= $completeness ?>%"></span></div></div>
+                            <button type="button" class="button button-outline" data-view-link="profile"><?= $requiredMissingFields ? 'Fix required info' : ($completeness === 100 ? 'Review' : 'Add details') ?></button>
                         </li>
                         <li class="<?= $surveyDone ? 'done' : '' ?>">
                             <span class="check-mark"><?= $surveyDone ? '✓' : '2' ?></span>
-                            <div><strong>Submit your <?= $currentYear ?> tracer response</strong><small><?= $surveyDone ? 'Submitted — you can update it any time this year.' : 'Takes about a minute. Tell the school what you are doing now.' ?></small></div>
+                            <div><strong>Submit your <?= $currentYear ?> annual check-in</strong><small><?= $surveyDone ? 'Submitted — you can update it any time this year.' : 'Takes about a minute. Tell the school what you are doing now.' ?></small></div>
                             <button type="button" class="button <?= $surveyDone ? 'button-outline' : 'button-primary' ?>" data-view-link="tracer"><?= $surveyDone ? 'Update' : 'Start' ?></button>
                         </li>
                         <li class="<?= $directoryState === 'approved' ? 'done' : '' ?>">
@@ -1714,21 +1764,22 @@ $maxExitCount = max(1, max($exitCounts));
             <div data-view-panel="profile">
                 <article class="content-card">
                     <div class="section-heading"><div><span class="eyebrow">YOUR DETAILS</span><h2>Graduate profile</h2></div><span class="profile-state"><?= $directoryState === 'approved' ? 'Public in directory' : ($directoryState === 'awaiting' ? 'Awaiting approval' : 'Private profile') ?></span></div>
-                    <div class="completeness"><div class="meter"><span style="width: <?= $completeness ?>%"></span></div><small><?= $completeness ?>% complete<?= $missingFields ? ' · Missing: ' . h(implode(', ', $missingFields)) : '' ?></small></div>
+                    <div class="completeness"><div class="meter"><span style="width: <?= $completeness ?>%"></span></div><small><?= $completeness ?>% complete<?= $profileProgressMessage ? ' · ' . h($profileProgressMessage) : '' ?></small></div>
+                    <p class="muted">Required: name, email, LRN, and exit level. Everything else is optional and can be left blank.</p>
                     <form method="post" class="form-grid">
                         <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
                         <input type="hidden" name="action" value="save_profile">
                         <label>Full name<input name="full_name" maxlength="150" value="<?= h($user['full_name']) ?>" required></label>
                         <label>Email<input name="email" type="email" maxlength="190" value="<?= h($user['email']) ?>" required></label>
                         <label>12-digit LRN<input name="lrn" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" value="<?= h($profile['lrn']) ?>" required></label>
-                        <label>Batch year<input name="batch_year" type="number" min="1950" max="<?= $currentYear + 1 ?>" value="<?= h($profile['batch_year']) ?>"></label>
-                        <label>Exit level<select name="exit_level"><option value="SHS_Graduate" <?= $profile['exit_level'] === 'SHS_Graduate' ? 'selected' : '' ?>>SHS graduate</option><option value="JHS_Completer" <?= $profile['exit_level'] === 'JHS_Completer' ? 'selected' : '' ?>>JHS completer</option></select></label>
-                        <label>School<input name="school" maxlength="150" value="<?= h($profile['school']) ?>"></label>
-                        <label data-shs-field>SHS strand<input name="strand" maxlength="100" value="<?= h($profile['strand']) ?>" placeholder="e.g. STEM, HUMSS"></label>
-                        <label>Contact number<input name="contact_no" maxlength="40" value="<?= h($profile['contact_no']) ?>"></label>
-                        <label>City / municipality<input name="city" maxlength="100" value="<?= h($profile['city']) ?>"></label>
-                        <label class="wide">Current course / training<input name="course_or_training" maxlength="150" value="<?= h($profile['course_or_training']) ?>"></label>
-                        <label class="check-label wide"><input type="checkbox" name="is_public" value="1" <?= $profile['is_public'] ? 'checked' : '' ?>> Request to show my name and graduate details in the alumni directory (admin approval required).</label>
+                        <label>Batch year <small>Optional</small><input name="batch_year" type="number" min="1950" max="<?= $currentYear + 1 ?>" value="<?= h($profile['batch_year']) ?>"></label>
+                        <label>Exit level<select name="exit_level" required><option value="SHS_Graduate" <?= $profile['exit_level'] === 'SHS_Graduate' ? 'selected' : '' ?>>SHS graduate</option><option value="JHS_Completer" <?= $profile['exit_level'] === 'JHS_Completer' ? 'selected' : '' ?>>JHS completer</option></select></label>
+                        <label>School <small>Optional</small><input name="school" maxlength="150" value="<?= h($profile['school']) ?>"></label>
+                        <label data-shs-field>SHS strand <small>Optional; SHS graduates only</small><input name="strand" maxlength="100" value="<?= h($profile['strand']) ?>" placeholder="e.g. STEM, HUMSS"></label>
+                        <label>Contact number <small>Optional</small><input name="contact_no" maxlength="40" value="<?= h($profile['contact_no']) ?>"></label>
+                        <label>City / municipality <small>Optional</small><input name="city" maxlength="100" value="<?= h($profile['city']) ?>"></label>
+                        <label class="wide">Current course / training <small>Optional. JHS completers: enter your current SHS track/strand or training. SHS graduates: enter your college course or training. Leave blank if you are not enrolled.</small><input name="course_or_training" maxlength="150" value="<?= h($profile['course_or_training']) ?>"></label>
+                        <label class="check-label wide"><input type="checkbox" name="is_public" value="1" <?= $profile['is_public'] ? 'checked' : '' ?>> Optional: show my name and graduate details in the alumni directory (admin approval required).</label>
                         <div class="wide form-actions"><button class="button button-primary" type="submit">Save profile <span>→</span></button></div>
                     </form>
                 </article>
@@ -1738,19 +1789,19 @@ $maxExitCount = max(1, max($exitCounts));
             <div data-view-panel="tracer">
                 <section class="alumni-grid">
                     <article class="content-card survey-card">
-                        <div class="section-heading"><div><span class="eyebrow">ANNUAL CHECK-IN</span><h2>K–12 Four Exits tracer</h2></div><span class="survey-icon">↗</span></div>
-                        <p class="muted">One response per year. Pick a year to view or update that submission.</p>
+                        <div class="section-heading"><div><span class="eyebrow">ANNUAL CHECK-IN</span><h2>What are you doing now?</h2></div><span class="survey-icon">↗</span></div>
+                        <p class="muted">Choose the option that best describes your current situation. You can submit one response per year and update it later.</p>
                         <form method="post" class="stack-form" data-tracer-form data-responses="<?= h(json_encode($myResponses, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)) ?>">
                             <input type="hidden" name="csrf_token" value="<?= h($token) ?>">
                             <input type="hidden" name="action" value="save_survey">
                             <label>Survey year<select name="survey_year" data-survey-year><?php for ($year = $currentYear; $year >= $currentYear - 5; $year--): ?><option value="<?= $year ?>" <?= $year === $currentYear ? 'selected' : '' ?>><?= $year ?><?= isset($myResponses[$year]) ? ' · submitted' : '' ?></option><?php endfor; ?></select></label>
-                            <label>Current outcome<select name="k12_exit" data-exit-select required><option value="">Choose an exit</option><?php foreach ($exitOptions as $value => $label): ?><option value="<?= h($value) ?>" <?= ($formResponse['k12_exit'] ?? '') === $value ? 'selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select></label>
+                            <label>Current situation<select name="k12_exit" data-exit-select aria-describedby="exit-details-help" required><option value="">Choose the best match</option><?php foreach ($exitOptions as $value => $label): ?><option value="<?= h($value) ?>" <?= ($formResponse['k12_exit'] ?? '') === $value ? 'selected' : '' ?>><?= h($label) ?></option><?php endforeach; ?></select><small id="exit-details-help">For all options except unemployed / seeking work, provide the institution or provider and your course, position, business type, or qualification.</small></label>
                             <div data-exit-fields="Higher_Education Employment Entrepreneurship Middle_Level_Skills">
                                 <label><span data-institution-label>University / college</span><input name="institution_or_company" maxlength="255" value="<?= h($formResponse['institution_or_company'] ?? '') ?>" data-exit-required></label>
                                 <label><span data-outcome-label>Degree or course</span><input name="course_or_job_title" maxlength="180" value="<?= h($formResponse['course_or_job_title'] ?? '') ?>" data-exit-required></label>
                             </div>
-                            <label class="check-label"><input type="checkbox" name="is_strand_aligned" value="1" <?= !empty($formResponse['is_strand_aligned']) ? 'checked' : '' ?>> My current course, work, business, or training is related to my SHS strand.</label>
-                            <label>Additional information<textarea name="notes" rows="4" maxlength="1000" placeholder="Optional"><?= h($formResponse['notes'] ?? '') ?></textarea></label>
+                            <label class="check-label"><input type="checkbox" name="is_strand_aligned" value="1" <?= !empty($formResponse['is_strand_aligned']) ? 'checked' : '' ?>> Optional: if you have an SHS strand, my current course, work, business, or training is related to it.</label>
+                            <label>Additional information <small>Optional</small><textarea name="notes" rows="4" maxlength="1000" placeholder="Anything else you would like the school to know"><?= h($formResponse['notes'] ?? '') ?></textarea></label>
                             <button class="button button-primary full" type="submit">Submit / update annual response <span>→</span></button>
                         </form>
                     </article>

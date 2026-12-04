@@ -71,6 +71,7 @@ h1, h2, .brand, .stat-card strong, .breakdown-item strong { font-family: Manrope
 .tabs { display: flex; gap: 5px; border-bottom: 1px solid var(--line); margin: -4px 0 25px; }
 .tab { border: 0; background: transparent; color: var(--muted); font: 700 12px 'DM Sans', sans-serif; padding: 13px 10px 12px; cursor: pointer; border-bottom: 2px solid transparent; }
 .tab.active { color: var(--blue); border-color: var(--blue); }
+.tab:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .tab-panel h2 { font-size: 22px; letter-spacing: -.5px; margin: 0 0 5px; }
 .muted { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .tab-panel > .muted { margin: 0 0 22px; }

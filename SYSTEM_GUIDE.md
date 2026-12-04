@@ -62,15 +62,20 @@ Only administrators can change directory approval or create guidance accounts. S
 
 ### Registration and sign-in
 
-- Alumni registration collects a name, unique email, 12-digit LRN, batch year, exit level, and password.
+- Alumni registration requires a full name, unique email address, 12-digit LRN, batch year, exit level, and password. The batch year is the year the alumnus completed the selected school level.
+- Select **JHS completer** for a learner who completed Junior High School, or **SHS graduate** for a learner who graduated from Senior High School. The form does not select an exit level automatically.
 - The LRN is kept as text so leading zeroes are preserved.
-- An alumnus can later sign in using either their registered email or LRN.
-- Registration passwords must be at least 10 characters. Password changes require at least 12 characters.
+- Sign in using the registered email address or the 12-digit LRN and the account password. Both values are checked on the server as well as by the browser form.
+- Registration passwords must be at least 10 characters and no more than 72 bytes. Password changes require at least 12 characters.
 - Imported alumni sign in using the temporary password given to them by the school and must set a personal password before using the portal.
 
 ### Profile
 
-The profile holds name, email, LRN, batch year, exit level, school, SHS strand, contact number, city, and current course/training. JHS completers do not use the SHS strand field. Alumni can update the email and LRN, provided neither is already assigned to another account.
+Name, email, LRN, and exit level are required. Batch year, school, SHS strand, contact number, city, and current course/training are optional. The SHS strand field is only shown for SHS graduates.
+
+For **current course / training**, a JHS completer can enter their current SHS track/strand or training. An SHS graduate can enter their current college course or training. Leave it blank if not enrolled.
+
+Alumni can update the email and LRN, provided neither is already assigned to another account.
 
 Directory visibility has two separate controls:
 
