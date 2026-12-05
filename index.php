@@ -1190,7 +1190,7 @@ $maxExitCount = max(1, max($exitCounts));
 <header class="topbar">
     <a class="brand" href="index.php" aria-label="Alumni Tracker home">
         <img class="brand-logo" src="Dtect.png" alt="">
-        <span class="brand-copy">Grad <span class="brand-light">Konek</span></span>
+        <span class="brand-copy">Dtech <span class="brand-light">Konek</span></span>
     </a>
     <div class="topbar-actions">
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch theme" title="Switch theme">
